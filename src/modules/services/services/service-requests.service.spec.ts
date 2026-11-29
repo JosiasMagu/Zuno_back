@@ -13,6 +13,7 @@ import {
 
 import { AuditService } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import { runInTransaction } from '../../../shared/db/prisma-transaction.testing';
 import { ServiceRequestsService } from './service-requests.service';
 
 const CLIENT_ID = 'client-uuid';
@@ -299,7 +300,8 @@ describe('ServiceRequestsService', () => {
       );
       prisma.serviceQuote.updateMany.mockResolvedValue({ count: 0 });
       prisma.$transaction.mockImplementation(
-        (cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma),
+        (cb: (tx: typeof prisma) => Promise<unknown>) =>
+          runInTransaction(prisma, cb),
       );
     };
 

@@ -17,6 +17,7 @@ import {
 
 import { AuditService } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import { runInTransaction } from '../../../shared/db/prisma-transaction.testing';
 import { ServiceBookingNotifier } from './service-booking-notifier.service';
 import { ServiceQuotesService } from './service-quotes.service';
 
@@ -117,7 +118,8 @@ describe('ServiceQuotesService', () => {
 
   const runTransaction = () =>
     prisma.$transaction.mockImplementation(
-      (cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma),
+      (cb: (tx: typeof prisma) => Promise<unknown>) =>
+        runInTransaction(prisma, cb),
     );
 
   beforeEach(async () => {
@@ -151,7 +153,7 @@ describe('ServiceQuotesService', () => {
           prisma.serviceQuote.findUnique.mockResolvedValue(null);
           prisma.serviceQuote.create.mockResolvedValue(makeQuote());
           prisma.serviceRequest.update.mockResolvedValue({});
-          return cb(prisma);
+          return runInTransaction(prisma, cb);
         },
       );
 
@@ -192,7 +194,7 @@ describe('ServiceQuotesService', () => {
           prisma.serviceQuote.findUnique.mockResolvedValue(null);
           prisma.serviceQuote.create.mockResolvedValue(makeQuote());
           prisma.serviceRequest.update.mockResolvedValue({});
-          return cb(prisma);
+          return runInTransaction(prisma, cb);
         },
       );
 
@@ -251,7 +253,7 @@ describe('ServiceQuotesService', () => {
         async (cb: (tx: typeof prisma) => Promise<unknown>) => {
           prisma.serviceQuote.findUnique.mockResolvedValue(null);
           prisma.serviceQuote.create.mockResolvedValue(makeQuote());
-          return cb(prisma);
+          return runInTransaction(prisma, cb);
         },
       );
 
@@ -367,7 +369,7 @@ describe('ServiceQuotesService', () => {
             id: 'payment-uuid',
             receiptNumber: 'ZUNO-XXX',
           });
-          return cb(prisma);
+          return runInTransaction(prisma, cb);
         },
       );
 
@@ -557,7 +559,8 @@ describe('ServiceQuotesService', () => {
         });
       });
       prisma.$transaction.mockImplementation(
-        async (cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma),
+        async (cb: (tx: typeof prisma) => Promise<unknown>) =>
+          runInTransaction(prisma, cb),
       );
 
       await expect(service.accept(CLIENT_ID, QUOTE_ID)).rejects.toThrow(
@@ -587,7 +590,7 @@ describe('ServiceQuotesService', () => {
           prisma.serviceQuote.updateMany.mockResolvedValue({ count: 0 });
           prisma.serviceRequest.update.mockResolvedValue({});
           prisma.serviceBooking.create.mockRejectedValue(dbError);
-          return cb(prisma);
+          return runInTransaction(prisma, cb);
         },
       );
 

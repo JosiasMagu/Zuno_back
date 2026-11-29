@@ -16,6 +16,7 @@ import {
 
 import { AuditService } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import { runInTransaction } from '../../../shared/db/prisma-transaction.testing';
 import { MetricsService } from '../../../shared/metrics/metrics.service';
 import { PushService } from '../../../shared/push/push.service';
 import { VerificationsService } from '../../verifications/services/verifications.service';
@@ -127,9 +128,9 @@ const makePrismaMock = () => {
     $transaction: jest.fn(),
   };
 
-  // As transacções correm sobre o próprio mock.
+  // O tx das transacções usa estes mesmos mocks.
   mock.$transaction.mockImplementation((work: (tx: unknown) => unknown) =>
-    work(mock),
+    runInTransaction(mock, work),
   );
 
   return mock;

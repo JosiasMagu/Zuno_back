@@ -21,6 +21,10 @@ import { BookingsService } from './bookings.service';
 import { ApiException } from '../../../common/exceptions/api.exception';
 import { ErrorCode } from '../../../common/exceptions/error-codes';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import {
+  runInTransaction,
+  txOf,
+} from '../../../shared/db/prisma-transaction.testing';
 import { PushService } from '../../../shared/push/push.service';
 import { AuditService } from '../../../shared/audit/audit.service';
 import {
@@ -271,14 +275,15 @@ describe('BookingsService', () => {
   let payouts: { createPending: jest.Mock };
 
   /**
-   * Padrão de transacção: o callback recebe o próprio mock do prisma como tx.
-   * Assim os métodos re-lidos dentro da transacção (tx.booking.findUnique,
-   * tx.payment.findUnique, etc.) usam os mesmos jest.fn() — controlamos as
-   * re-leituras com mockResolvedValueOnce em sequência.
+   * Padrão de transacção: o tx usa os mesmos jest.fn() do prisma, por isso as
+   * re-leituras dentro da transacção (tx.booking.findUnique,
+   * tx.payment.findUnique, etc.) controlam-se com mockResolvedValueOnce em
+   * sequência. O teste falha se o serviço chamar o prisma em vez do tx.
    */
   const useRealTransaction = () => {
     prisma.$transaction.mockImplementation(
-      (cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma),
+      (cb: (tx: typeof prisma) => Promise<unknown>) =>
+        runInTransaction(prisma, cb),
     );
   };
 
@@ -1307,7 +1312,7 @@ describe('BookingsService', () => {
             paymentOutcome: 'NOTHING_TO_SETTLE',
           },
         }),
-        prisma,
+        txOf(prisma),
       );
     });
 
@@ -1410,7 +1415,7 @@ describe('BookingsService', () => {
       await service.cancel(CLIENT_ID, BOOKING_ID, {});
 
       expect(ledger.record).toHaveBeenCalledWith(
-        prisma,
+        txOf(prisma),
         expect.objectContaining({
           paymentId: PAYMENT_ID,
           direction: LedgerDirection.OUTFLOW,
@@ -1420,7 +1425,7 @@ describe('BookingsService', () => {
         }),
       );
       expect(payouts.createPending).toHaveBeenCalledTimes(1);
-      expect(payouts.createPending).toHaveBeenCalledWith(prisma, {
+      expect(payouts.createPending).toHaveBeenCalledWith(txOf(prisma), {
         paymentId: PAYMENT_ID,
         recipientId: CLIENT_ID,
         kind: PayoutKind.CLIENT_REFUND,
@@ -1445,7 +1450,7 @@ describe('BookingsService', () => {
             paymentOutcome: 'REFUNDED',
           },
         }),
-        prisma,
+        txOf(prisma),
       );
     });
 
@@ -1561,7 +1566,7 @@ describe('BookingsService', () => {
 
       await service.cancel(CLIENT_ID, BOOKING_ID, {});
 
-      expect(ledger.recordMany).toHaveBeenCalledWith(prisma, [
+      expect(ledger.recordMany).toHaveBeenCalledWith(txOf(prisma), [
         expect.objectContaining({
           direction: LedgerDirection.OUTFLOW,
           party: LedgerParty.CLIENT,
@@ -1579,13 +1584,13 @@ describe('BookingsService', () => {
         }),
       ]);
       expect(payouts.createPending).toHaveBeenCalledTimes(2);
-      expect(payouts.createPending).toHaveBeenNthCalledWith(1, prisma, {
+      expect(payouts.createPending).toHaveBeenNthCalledWith(1, txOf(prisma), {
         paymentId: PAYMENT_ID,
         recipientId: CLIENT_ID,
         kind: PayoutKind.CLIENT_REFUND,
         amount: 1300,
       });
-      expect(payouts.createPending).toHaveBeenNthCalledWith(2, prisma, {
+      expect(payouts.createPending).toHaveBeenNthCalledWith(2, txOf(prisma), {
         paymentId: PAYMENT_ID,
         recipientId: OWNER_ID,
         kind: PayoutKind.PROVIDER_PAYOUT,
@@ -1612,7 +1617,7 @@ describe('BookingsService', () => {
             platformCut: 30,
           },
         }),
-        prisma,
+        txOf(prisma),
       );
     });
 
@@ -1633,7 +1638,7 @@ describe('BookingsService', () => {
 
       expect(ledger.recordMany).not.toHaveBeenCalled();
       expect(ledger.record).toHaveBeenCalledWith(
-        prisma,
+        txOf(prisma),
         expect.objectContaining({
           party: LedgerParty.CLIENT,
           amount: 1600,
@@ -1679,7 +1684,7 @@ describe('BookingsService', () => {
           targetType: 'User',
           targetId: OWNER_ID,
         }),
-        prisma,
+        txOf(prisma),
       );
     });
 
@@ -1720,7 +1725,7 @@ describe('BookingsService', () => {
           action: AuditAction.BOOKING_CANCELLED,
           metadata: expect.objectContaining({ cancelledBy: 'ADMIN' }),
         }),
-        prisma,
+        txOf(prisma),
       );
     });
 
@@ -1880,7 +1885,7 @@ describe('BookingsService', () => {
       await service.complete(OWNER_ID, BOOKING_ID);
 
       expect(ledger.record).toHaveBeenCalledWith(
-        prisma,
+        txOf(prisma),
         expect.objectContaining({
           paymentId: PAYMENT_ID,
           direction: LedgerDirection.OUTFLOW,
@@ -1889,7 +1894,7 @@ describe('BookingsService', () => {
           actorId: OWNER_ID,
         }),
       );
-      expect(payouts.createPending).toHaveBeenCalledWith(prisma, {
+      expect(payouts.createPending).toHaveBeenCalledWith(txOf(prisma), {
         paymentId: PAYMENT_ID,
         recipientId: CLIENT_ID,
         kind: PayoutKind.DEPOSIT_RETURN,
@@ -2045,7 +2050,7 @@ describe('BookingsService', () => {
       await service.autoReturnDepositsDue();
 
       expect(ledger.record).toHaveBeenCalledWith(
-        prisma,
+        txOf(prisma),
         expect.objectContaining({ actorId: null }),
       );
       expect(audit.record).toHaveBeenCalledTimes(1);

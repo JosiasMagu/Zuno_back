@@ -10,6 +10,7 @@ import { EquipmentStatus, Prisma, UserRole } from '@prisma/client';
 import { ChatRateLimiter, tooManyRequests } from '../chat-rate-limit';
 import { ChatService } from './chat.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import { runInTransaction } from '../../../shared/db/prisma-transaction.testing';
 import { PushService } from '../../../shared/push/push.service';
 
 const CLIENT_ID = 'client-uuid-001';
@@ -205,7 +206,7 @@ describe('ChatService', () => {
         async (cb: (tx: typeof prisma) => Promise<unknown>) => {
           prisma.conversation.create.mockResolvedValue(makeConversation());
           prisma.message.create.mockResolvedValue(makeMessage());
-          return cb(prisma);
+          return runInTransaction(prisma, cb);
         },
       );
 
@@ -227,7 +228,7 @@ describe('ChatService', () => {
         async (cb: (tx: typeof prisma) => Promise<unknown>) => {
           prisma.conversation.create.mockResolvedValue(makeConversation());
           prisma.message.create.mockResolvedValue(makeMessage());
-          return cb(prisma);
+          return runInTransaction(prisma, cb);
         },
       );
 
@@ -584,7 +585,7 @@ describe('ChatService', () => {
           prisma.message.create.mockResolvedValue(
             makeMessage({ senderId: OWNER_ID }),
           );
-          return cb(prisma);
+          return runInTransaction(prisma, cb);
         },
       );
 

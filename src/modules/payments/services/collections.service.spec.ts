@@ -21,6 +21,10 @@ import {
   SYSTEM_ACTOR_ID,
 } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import {
+  runInTransaction,
+  txOf,
+} from '../../../shared/db/prisma-transaction.testing';
 import { MetricsService } from '../../../shared/metrics/metrics.service';
 import { ManualPaymentProvider } from '../providers/manual.provider';
 import { CollectionsService, ConfirmedMoney } from './collections.service';
@@ -100,7 +104,8 @@ describe('CollectionsService', () => {
     jest.resetAllMocks();
     prisma = makePrisma();
     prisma.$transaction.mockImplementation(
-      (work: (client: typeof prisma) => Promise<unknown>) => work(prisma),
+      (work: (client: typeof prisma) => Promise<unknown>) =>
+        runInTransaction(prisma, work),
     );
     unallocatedMock.isAccounted.mockResolvedValue(false);
 
@@ -162,7 +167,7 @@ describe('CollectionsService', () => {
 
       expect(ledgerMock.record).toHaveBeenCalledTimes(1);
       expect(ledgerMock.record).toHaveBeenCalledWith(
-        prisma,
+        txOf(prisma),
         expect.objectContaining({
           paymentId: PAYMENT_ID,
           direction: LedgerDirection.INFLOW,
@@ -245,7 +250,7 @@ describe('CollectionsService', () => {
             excess: 0,
           },
         }),
-        prisma,
+        txOf(prisma),
       );
     });
 
@@ -285,10 +290,10 @@ describe('CollectionsService', () => {
         });
 
         expect(ledgerMock.record).toHaveBeenCalledWith(
-          prisma,
+          txOf(prisma),
           expect.objectContaining({ amount: 2700 }),
         );
-        expect(unallocatedMock.record).toHaveBeenCalledWith(prisma, {
+        expect(unallocatedMock.record).toHaveBeenCalledWith(txOf(prisma), {
           provider: 'manual',
           providerReference: RECEIPT.mpesaReference,
           amount: excess,
@@ -395,7 +400,7 @@ describe('CollectionsService', () => {
       expect(error.getStatus()).toBe(409);
       expect(error.errorCode).toBe(ErrorCode.PAYMENT_REFERENCE_ALREADY_USED);
       expect(unallocatedMock.isAccounted).toHaveBeenCalledWith(
-        prisma,
+        txOf(prisma),
         RECEIPT.mpesaReference,
       );
       expectNothingMoved();
@@ -441,7 +446,7 @@ describe('CollectionsService', () => {
 
       expect(result).toEqual({ held: true, excess: 0 });
       expect(ledgerMock.record).toHaveBeenCalledWith(
-        prisma,
+        tx(),
         expect.objectContaining({
           amount: 2700,
           actorId: null,
@@ -470,7 +475,7 @@ describe('CollectionsService', () => {
         reason: UnallocatedReason.AMOUNT_MISMATCH,
       });
       expect(unallocatedMock.record).toHaveBeenCalledWith(
-        prisma,
+        tx(),
         expect.objectContaining({
           amount: 2000,
           reason: UnallocatedReason.AMOUNT_MISMATCH,
@@ -496,7 +501,7 @@ describe('CollectionsService', () => {
           reason: UnallocatedReason.LATE,
         });
         expect(unallocatedMock.record).toHaveBeenCalledWith(
-          prisma,
+          tx(),
           expect.objectContaining({
             amount: 2700,
             reason: UnallocatedReason.LATE,
@@ -579,7 +584,7 @@ describe('CollectionsService', () => {
         expect.objectContaining({
           action: AuditAction.PAYMENT_COLLECTION_FAILED,
         }),
-        prisma,
+        txOf(prisma),
       );
       expect(notifierMock.collectionFailed).toHaveBeenCalledWith(
         PAYMENT_ID,

@@ -16,6 +16,10 @@ import { ApiException } from '../../../common/exceptions/api.exception';
 import { ErrorCode } from '../../../common/exceptions/error-codes';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import {
+  runInTransaction,
+  txOf,
+} from '../../../shared/db/prisma-transaction.testing';
 import { issueProviderStrike } from '../../../shared/strikes/provider-strikes';
 import {
   CancelledPaymentOutcome,
@@ -122,7 +126,8 @@ describe('ServiceBookingsService', () => {
     jest.resetAllMocks();
     prisma = makePrisma();
     prisma.$transaction.mockImplementation(
-      (work: (tx: typeof prisma) => Promise<unknown>) => work(prisma),
+      (work: (tx: typeof prisma) => Promise<unknown>) =>
+        runInTransaction(prisma, work),
     );
     prisma.user.findUnique.mockImplementation(
       ({ where }: { where: { id: string } }) =>
@@ -404,7 +409,7 @@ describe('ServiceBookingsService', () => {
 
           expect(result.message).toBe('Reserva cancelada com sucesso.');
           expect(escrowRefunds.settleCancelled).toHaveBeenCalledWith(
-            prisma,
+            txOf(prisma),
             PAYMENT_ID,
             {
               actorId: userId,
@@ -472,7 +477,7 @@ describe('ServiceBookingsService', () => {
               paymentOutcome: 'REFUNDED',
             },
           }),
-          prisma,
+          txOf(prisma),
         );
       });
 
@@ -482,7 +487,7 @@ describe('ServiceBookingsService', () => {
         await service.cancel(PROVIDER_ID, BOOKING_ID, {});
 
         // O strike escreve a sua auditoria: recebe a transacção e quem cancelou.
-        expect(strikeMock).toHaveBeenCalledWith(prisma, audit, {
+        expect(strikeMock).toHaveBeenCalledWith(txOf(prisma), audit, {
           providerId: PROVIDER_ID,
           actorId: PROVIDER_ID,
           serviceBookingId: BOOKING_ID,

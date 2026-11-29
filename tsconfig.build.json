@@ -6,6 +6,7 @@
     "dist",
     "**/*spec.ts",
     "**/*.contract.ts",
+    "**/*.testing.ts",
     "prisma",
     "prisma.config.ts"
   ]

@@ -24,6 +24,10 @@ import { ErrorCode } from '../../../common/exceptions/error-codes';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { MetricsService } from '../../../shared/metrics/metrics.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import {
+  runInTransaction,
+  txOf,
+} from '../../../shared/db/prisma-transaction.testing';
 import { CollectionsService } from './collections.service';
 import { EscrowRefundService } from './escrow-refund.service';
 import { LedgerService } from './ledger.service';
@@ -183,11 +187,12 @@ describe('PaymentsService', () => {
   let service: PaymentsService;
   let prisma: ReturnType<typeof makePrisma>;
 
-  // Faz o $transaction interactivo executar o callback com o próprio mock
-  // do prisma a servir de TransactionClient.
+  // O $transaction interactivo corre o callback com um tx sobre os mesmos
+  // mocks do prisma, e o teste falha se o serviço chamar o prisma por fora.
   const runTransaction = () =>
     prisma.$transaction.mockImplementation(
-      async (cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma),
+      async (cb: (tx: typeof prisma) => Promise<unknown>) =>
+        runInTransaction(prisma, cb),
     );
 
   beforeEach(async () => {
@@ -830,7 +835,7 @@ describe('PaymentsService', () => {
       expect(ledgerMock.record).toHaveBeenCalledTimes(2);
       expect(ledgerMock.record).toHaveBeenNthCalledWith(
         1,
-        prisma,
+        txOf(prisma),
         expect.objectContaining({
           paymentId: PAYMENT_ID,
           direction: LedgerDirection.OUTFLOW,
@@ -842,7 +847,7 @@ describe('PaymentsService', () => {
       // platformTake = 2700 (total) − 500 (depósito) − 1800 (payout) = 400
       expect(ledgerMock.record).toHaveBeenNthCalledWith(
         2,
-        prisma,
+        txOf(prisma),
         expect.objectContaining({
           paymentId: PAYMENT_ID,
           direction: LedgerDirection.OUTFLOW,
@@ -864,7 +869,7 @@ describe('PaymentsService', () => {
 
       expect(ledgerMock.record).toHaveBeenCalledTimes(1);
       expect(ledgerMock.record).toHaveBeenCalledWith(
-        prisma,
+        txOf(prisma),
         expect.objectContaining({ party: LedgerParty.PROVIDER }),
       );
     });
@@ -875,7 +880,7 @@ describe('PaymentsService', () => {
       await service.release(CLIENT_ID, PAYMENT_ID);
 
       expect(payoutsMock.createPending).toHaveBeenCalledTimes(1);
-      expect(payoutsMock.createPending).toHaveBeenCalledWith(prisma, {
+      expect(payoutsMock.createPending).toHaveBeenCalledWith(txOf(prisma), {
         paymentId: PAYMENT_ID,
         recipientId: OWNER_ID,
         kind: PayoutKind.PROVIDER_PAYOUT,
@@ -1225,7 +1230,7 @@ describe('PaymentsService', () => {
 
       expect(ledgerMock.record).toHaveBeenCalledTimes(1);
       expect(ledgerMock.record).toHaveBeenCalledWith(
-        prisma,
+        txOf(prisma),
         expect.objectContaining({
           paymentId: PAYMENT_ID,
           direction: LedgerDirection.OUTFLOW,
@@ -1234,7 +1239,7 @@ describe('PaymentsService', () => {
           actorId: ADMIN_ID,
         }),
       );
-      expect(payoutsMock.createPending).toHaveBeenCalledWith(prisma, {
+      expect(payoutsMock.createPending).toHaveBeenCalledWith(txOf(prisma), {
         paymentId: PAYMENT_ID,
         recipientId: CLIENT_ID,
         kind: PayoutKind.CLIENT_REFUND,
@@ -1673,7 +1678,7 @@ describe('PaymentsService', () => {
       await service.autoReleaseDue();
 
       expect(ledgerMock.record).toHaveBeenCalledWith(
-        prisma,
+        txOf(prisma),
         expect.objectContaining({ paymentId: 'payment-uuid-a', actorId: null }),
       );
       expect(auditMock.record).toHaveBeenCalledTimes(1);

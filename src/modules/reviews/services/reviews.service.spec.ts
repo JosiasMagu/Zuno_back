@@ -13,6 +13,7 @@ import {
 
 import { ReviewsService } from './reviews.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import { runInTransaction } from '../../../shared/db/prisma-transaction.testing';
 import { PushService } from '../../../shared/push/push.service';
 
 // CONSTANTES
@@ -152,7 +153,7 @@ describe('ReviewsService', () => {
           });
           prisma.equipment.update.mockResolvedValue({});
           prisma.user.update.mockResolvedValue({});
-          return callback(prisma);
+          return runInTransaction(prisma, callback);
         },
       );
     };
@@ -421,7 +422,7 @@ describe('ReviewsService', () => {
           prisma.review.aggregate = aggregateMock;
           prisma.equipment.update.mockResolvedValue({});
           prisma.user.update.mockResolvedValue({});
-          return callback(prisma);
+          return runInTransaction(prisma, callback);
         },
       );
 
@@ -454,7 +455,7 @@ describe('ReviewsService', () => {
           );
           prisma.review.aggregate = aggregateMock;
           prisma.user.update.mockResolvedValue({});
-          return callback(prisma);
+          return runInTransaction(prisma, callback);
         },
       );
 
@@ -876,9 +877,10 @@ describe('ReviewsService', () => {
       rating: 2,
     };
 
-    const runInTransaction = () => {
+    const useTransaction = () => {
       prisma.$transaction.mockImplementation(
-        (callback: (tx: typeof prisma) => Promise<unknown>) => callback(prisma),
+        (callback: (tx: typeof prisma) => Promise<unknown>) =>
+          runInTransaction(prisma, callback),
       );
       prisma.review.create.mockResolvedValue(makeReview());
       prisma.review.aggregate.mockResolvedValue({
@@ -893,7 +895,7 @@ describe('ReviewsService', () => {
     });
 
     it('a avaliação do cliente entra na nota do provider, e não na de cliente dele', async () => {
-      runInTransaction();
+      useTransaction();
 
       await service.create(CLIENT_ID, clientDto);
 
@@ -905,7 +907,7 @@ describe('ReviewsService', () => {
     });
 
     it('a avaliação do provider entra na nota de cliente, e não mexe na de provider', async () => {
-      runInTransaction();
+      useTransaction();
 
       await service.create(OWNER_ID, providerDto);
 
@@ -917,7 +919,7 @@ describe('ReviewsService', () => {
     });
 
     it('a nota do provider conta só o que os clientes disseram dos anúncios dele', async () => {
-      runInTransaction();
+      useTransaction();
 
       await service.create(CLIENT_ID, clientDto);
 
@@ -935,7 +937,7 @@ describe('ReviewsService', () => {
     });
 
     it('tranca o anúncio e a conta antes de gravar e de agregar', async () => {
-      runInTransaction();
+      useTransaction();
 
       await service.create(CLIENT_ID, clientDto);
 

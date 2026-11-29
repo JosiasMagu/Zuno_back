@@ -6,6 +6,10 @@ import { AuditService } from '../../../shared/audit/audit.service';
 import { CloudinaryService } from '../../../shared/cloudinary/cloudinary.service';
 import { IDENTITY_DOCUMENT_LINK_MINUTES } from '../../../shared/constants/policy';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import {
+  runInTransaction,
+  txOf,
+} from '../../../shared/db/prisma-transaction.testing';
 import { VerificationsService } from './verifications.service';
 
 const USER_ID = 'user-1';
@@ -48,7 +52,7 @@ describe('VerificationsService', () => {
     $transaction: jest.fn(),
   };
   prisma.$transaction.mockImplementation((work: (tx: unknown) => unknown) =>
-    work(prisma),
+    runInTransaction(prisma, work),
   );
   const audit = { record: jest.fn() };
   const cloudinary = {
@@ -221,7 +225,7 @@ describe('VerificationsService', () => {
           targetId: VERIFICATION_ID,
           metadata: { userId: USER_ID },
         },
-        prisma,
+        txOf(prisma),
       );
     });
 

@@ -18,6 +18,10 @@ import { ApiException } from '../../../common/exceptions/api.exception';
 import { ErrorCode } from '../../../common/exceptions/error-codes';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import {
+  runInTransaction,
+  txOf,
+} from '../../../shared/db/prisma-transaction.testing';
 import { PaymentNotifier } from './payment-notifier.service';
 import { PayoutsService } from './payouts.service';
 
@@ -104,7 +108,8 @@ describe('PayoutsService', () => {
     configMock.get.mockImplementation((key: string) => settings[key]);
     prisma = makePrisma();
     prisma.$transaction.mockImplementation(
-      (work: (tx: typeof prisma) => Promise<unknown>) => work(prisma),
+      (work: (tx: typeof prisma) => Promise<unknown>) =>
+        runInTransaction(prisma, work),
     );
     prisma.user.findUnique.mockImplementation(
       ({ where }: { where: { id: string } }) =>
@@ -298,7 +303,7 @@ describe('PayoutsService', () => {
             msisdnOverridden: false,
           },
         },
-        prisma,
+        txOf(prisma),
       );
     });
 
@@ -407,7 +412,7 @@ describe('PayoutsService', () => {
             msisdnOverridden: true,
           }) as object,
         }),
-        prisma,
+        txOf(prisma),
       );
     });
 
@@ -526,7 +531,7 @@ describe('PayoutsService', () => {
           actorId: ADMIN_ID,
           metadata: { reason: 'Número sem conta M-Pesa.' },
         }),
-        prisma,
+        txOf(prisma),
       );
       expect(notifierMock.payoutFailed).toHaveBeenCalledWith(PAYOUT_ID);
     });
@@ -614,7 +619,7 @@ describe('PayoutsService', () => {
             previousMsisdn: OLD_NUMBER,
           }) as object,
         }),
-        prisma,
+        txOf(prisma),
       );
     });
 
