@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -15,11 +14,11 @@ import {
   ProviderOperationKind,
   ProviderOperationStatus,
   ServiceBookingStatus,
-  UserRole,
 } from '@prisma/client';
 
 import { ApiErrors } from '../../../common/exceptions/api.exception';
 import { ErrorCode } from '../../../common/exceptions/error-codes';
+import { assertAdmin } from '../../../shared/access/assert-admin';
 import {
   AuditService,
   SYSTEM_ACTOR_ID,
@@ -91,7 +90,7 @@ export class HoldVoidService {
   ) {}
 
   async voidHold(adminId: string, paymentId: string, reason: string) {
-    await this.assertAdmin(adminId);
+    await assertAdmin(this.prisma, adminId);
 
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
@@ -272,19 +271,6 @@ export class HoldVoidService {
     if (!stillWaiting) {
       throw new BadRequestException(
         'A reserva deste pagamento já avançou ou foi fechada. A confirmação já não se anula.',
-      );
-    }
-  }
-
-  private async assertAdmin(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true },
-    });
-
-    if (user?.role !== UserRole.ADMIN) {
-      throw new ForbiddenException(
-        'Não tens permissão para executar esta operação.',
       );
     }
   }

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import {
   carriesOnWork,
   changedFields,
+  changesModeratedContent,
   ListingEdit,
   ListingStatus,
   returnsToReview,
@@ -131,5 +132,20 @@ describe('changedFields', () => {
     expect(changedFields(current, { pricePerDay: 1500.01 })).toEqual([
       'pricePerDay',
     ]);
+  });
+});
+
+describe('changesModeratedContent', () => {
+  it.each(['title', 'description', 'categoryId'])(
+    'conta %s como conteúdo que um admin aprovou',
+    (field) => {
+      expect(changesModeratedContent(['pricePerDay', field])).toBe(true);
+    },
+  );
+
+  it('não conta preço, quantidade nem localização', () => {
+    expect(
+      changesModeratedContent(['pricePerDay', 'quantity', 'location']),
+    ).toBe(false);
   });
 });

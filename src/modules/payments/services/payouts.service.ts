@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -12,11 +11,11 @@ import {
   Prisma,
   ProviderOperationKind,
   ProviderOperationStatus,
-  UserRole,
 } from '@prisma/client';
 
 import { ApiErrors } from '../../../common/exceptions/api.exception';
 import { ErrorCode } from '../../../common/exceptions/error-codes';
+import { assertAdmin } from '../../../shared/access/assert-admin';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
 import {
@@ -150,7 +149,7 @@ export class PayoutsService {
   }
 
   async findAll(userId: string, query: FindPayoutsQueryDto) {
-    await this.assertAdmin(userId);
+    await assertAdmin(this.prisma, userId);
 
     const page = query.page ?? 1;
     const limit = query.limit ?? 10;
@@ -222,7 +221,7 @@ export class PayoutsService {
   }
 
   async execute(adminId: string, payoutId: string, dto: ExecutePayoutDto) {
-    await this.assertAdmin(adminId);
+    await assertAdmin(this.prisma, adminId);
 
     const executed = await this.executeWithReference(adminId, payoutId, dto);
 
@@ -368,7 +367,7 @@ export class PayoutsService {
   }
 
   async fail(adminId: string, payoutId: string, dto: FailPayoutDto) {
-    await this.assertAdmin(adminId);
+    await assertAdmin(this.prisma, adminId);
 
     const updated = await runSerializable(
       this.prisma,
@@ -427,7 +426,7 @@ export class PayoutsService {
   }
 
   async retry(adminId: string, payoutId: string) {
-    await this.assertAdmin(adminId);
+    await assertAdmin(this.prisma, adminId);
 
     const updated = await runSerializable(
       this.prisma,
@@ -492,18 +491,5 @@ export class PayoutsService {
       message: 'Payout recolocado na fila.',
       data: PayoutPresenter.toListItem(updated, payoutControls(this.config)),
     };
-  }
-
-  private async assertAdmin(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user || user.role !== UserRole.ADMIN) {
-      throw new ForbiddenException(
-        'Não tens permissão para executar esta operação.',
-      );
-    }
   }
 }

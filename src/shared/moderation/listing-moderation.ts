@@ -74,6 +74,18 @@ export function carriesOnWork(status: ListingStatusValue): boolean {
   );
 }
 
+/** O que um admin aprovou num anúncio, além das fotos. */
+const MODERATED_FIELDS: readonly string[] = [
+  'title',
+  'description',
+  'categoryId',
+];
+
+/** Entre os campos que mudaram está algum que um admin aprovou? */
+export function changesModeratedContent(changed: readonly string[]): boolean {
+  return changed.some((field) => MODERATED_FIELDS.includes(field));
+}
+
 function sameValue(current: unknown, next: unknown): boolean {
   if (typeof next === 'number') {
     // Os valores em dinheiro e as coordenadas chegam da base como Decimal.

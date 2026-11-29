@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -14,6 +13,7 @@ import {
   UserRole,
 } from '@prisma/client';
 
+import { assertAdmin } from '../../../shared/access/assert-admin';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { categoryScope } from '../../../shared/categories/category-scope';
 import { PrismaService } from '../../../shared/db/prisma.service';
@@ -24,11 +24,26 @@ import {
 import { MetricsService } from '../../../shared/metrics/metrics.service';
 import { hideFromOutsiders } from '../../../shared/moderation/hide-from-outsiders';
 import {
+  assertMayReopenListings,
+  editorOf,
+  managerRoleOf,
+  promoteToProvider,
+  publisherOf,
+  publishesWithoutReview,
+} from '../../../shared/moderation/listing-access';
+import {
   changedFields,
-  ListingEditor,
+  changesModeratedContent,
   returnsToReview,
 } from '../../../shared/moderation/listing-moderation';
+import {
+  approvalNoticeBody,
+  editOutcomeMessage,
+  notifyOwner,
+  rejectionNoticeBody,
+} from '../../../shared/moderation/listing-notices';
 import { PushService } from '../../../shared/push/push.service';
+import { listingsSuspended } from '../../../shared/strikes/provider-strikes';
 import {
   peakOccupancy,
   RESERVING_STATUSES,
@@ -89,6 +104,12 @@ const LISTING_INCLUDE = {
   _count: COMPLETED_RENTALS,
 } satisfies Prisma.EquipmentInclude;
 
+/** O anúncio depois da decisão de um admin, com o destino do aviso ao dono. */
+const DECIDED_INCLUDE = {
+  ...LISTING_INCLUDE,
+  owner: { select: { ...OWNER_SELECT, pushToken: true } },
+} satisfies Prisma.EquipmentInclude;
+
 /** O que uma edição precisa de saber do anúncio para ver o que muda. */
 const EDITABLE_SELECT = {
   id: true,
@@ -111,24 +132,20 @@ const EDITABLE_SELECT = {
   quantity: true,
 } satisfies Prisma.EquipmentSelect;
 
-/** O que um admin aprovou. Mudá-lo devolve o anúncio à revisão. */
-const MODERATED_FIELDS: readonly string[] = [
-  'title',
-  'description',
-  'categoryId',
-];
-
 const NOT_FOUND = 'Equipamento não encontrado.';
 const UPDATED = 'Equipamento atualizado com sucesso.';
-const SENT_TO_REVIEW =
-  'Alterações guardadas. Como mudou o que tinha sido aprovado, o anúncio volta à revisão antes de ficar público.';
-const RESUBMITTED =
-  'Alterações guardadas. O anúncio foi enviado de novo para revisão.';
 const REMOVAL_BLOCKED =
   'Este equipamento tem reservas em curso. Pausa o anúncio para não receber mais e remove-o quando elas terminarem.';
+const REOPENING_SUSPENDED =
+  'Os teus anúncios estão suspensos por cancelamentos de reservas confirmadas e ainda não podem voltar a aceitar reservas.';
 
 /** Quantos anúncios por página nas listas do dono e do admin, por omissão. */
 const DEFAULT_LISTINGS_PAGE_SIZE = 50;
+
+interface ListingsPage {
+  page?: number;
+  limit?: number;
+}
 
 @Injectable()
 export class EquipmentService {
@@ -143,35 +160,19 @@ export class EquipmentService {
 
   async create(ownerId: string, dto: CreateEquipmentDto) {
     const categoryId = dto.categoryId.trim();
-    const owner = await this.prisma.user.findUnique({
-      where: { id: ownerId },
-      select: { role: true, listingsSuspendedUntil: true },
-    });
-
-    // Providers com strikes acumulados ficam suspensos de
-    // publicar novas listagens durante o período de suspensão.
-    if (
-      owner?.listingsSuspendedUntil &&
-      owner.listingsSuspendedUntil > new Date()
-    ) {
-      throw new ForbiddenException(
-        'A tua conta está temporariamente suspensa de publicar listagens devido a cancelamentos de reservas confirmadas.',
-      );
-    }
+    const owner = await publisherOf(this.prisma, ownerId);
 
     await this.assertEquipmentCategory(categoryId);
 
-    const autoApprove = await this.publishesWithoutReview(ownerId);
+    const autoApprove = await publishesWithoutReview(
+      this.verifications,
+      'equipment',
+      ownerId,
+    );
     const quantity = dto.quantity && dto.quantity > 0 ? dto.quantity : 1;
 
-    // Quem publica passa a PROVIDER. Só depois de o pedido estar validado:
-    // um anúncio recusado não muda a conta.
-    if (owner?.role === UserRole.CLIENT) {
-      await this.prisma.user.update({
-        where: { id: ownerId },
-        data: { role: UserRole.PROVIDER },
-      });
-    }
+    // Só depois de o pedido estar validado: um anúncio recusado não muda a conta.
+    await promoteToProvider(this.prisma, ownerId, owner);
 
     const equipment = await this.prisma.equipment.create({
       data: {
@@ -366,7 +367,8 @@ export class EquipmentService {
       throw new NotFoundException(NOT_FOUND);
     }
 
-    await this.managerRoleOf(
+    await managerRoleOf(
+      this.prisma,
       userId,
       equipment.ownerId,
       'Não tens permissão para ver este anúncio.',
@@ -456,14 +458,7 @@ export class EquipmentService {
     };
   }
 
-  async findMyListings(
-    userId: string,
-    query: { page?: number; limit?: number } = {},
-  ) {
-    const page = query.page && query.page > 0 ? query.page : 1;
-    const limit = query.limit && query.limit > 0 ? query.limit : 50;
-    const skip = (page - 1) * limit;
-
+  async findMyListings(userId: string, query: ListingsPage = {}) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, role: true },
@@ -478,37 +473,14 @@ export class EquipmentService {
         ? { status: { not: EquipmentStatus.DELETED } }
         : { ownerId: userId, status: { not: EquipmentStatus.DELETED } };
 
-    const [items, total] = await Promise.all([
-      this.prisma.equipment.findMany({
-        where,
-        skip,
-        take: limit,
-        orderBy: { createdAt: 'desc' },
-        include: LISTING_INCLUDE,
-      }),
-      this.prisma.equipment.count({ where }),
-    ]);
-
-    const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
-
     return {
       message: 'Equipamentos obtidos com sucesso.',
-      data: await this.withFreeUnits(items, (item, freeUnitsToday) =>
-        EquipmentPresenter.toOwnerListingItem(item, freeUnitsToday),
-      ),
-      meta: {
-        page,
-        limit,
-        total,
-        totalPages,
-        hasNextPage: page < totalPages,
-        hasPreviousPage: page > 1,
-      },
+      ...(await this.listingsPage(where, { createdAt: 'desc' }, query)),
     };
   }
 
   async approve(adminId: string, equipmentId: string) {
-    await this.assertAdmin(adminId);
+    await assertAdmin(this.prisma, adminId);
 
     const equipment = await this.prisma.equipment.findUnique({
       where: { id: equipmentId },
@@ -520,7 +492,7 @@ export class EquipmentService {
     });
 
     if (!equipment) {
-      throw new NotFoundException('Equipamento não encontrado.');
+      throw new NotFoundException(NOT_FOUND);
     }
 
     if (equipment.status === EquipmentStatus.ACTIVE) {
@@ -533,25 +505,19 @@ export class EquipmentService {
       );
     }
 
-    const suspendedUntil = equipment.owner?.listingsSuspendedUntil;
-    const ownerIsSuspended = !!suspendedUntil && suspendedUntil > new Date();
-
     const updated = await this.prisma.equipment.update({
       where: { id: equipmentId },
       data: {
         status: EquipmentStatus.ACTIVE,
         // A aprovação não desfaz uma suspensão por strikes: o anúncio fica
         // público, mas pausado até a suspensão acabar.
-        isAvailable: !ownerIsSuspended,
+        isAvailable: !listingsSuspended(
+          equipment.owner?.listingsSuspendedUntil,
+        ),
         rejectionReason: null,
         rejectedAt: null,
       },
-      include: {
-        owner: { select: { ...OWNER_SELECT, pushToken: true } },
-        category: { select: CATEGORY_SELECT },
-        photos: { orderBy: PHOTOS_ORDER },
-        _count: COMPLETED_RENTALS,
-      },
+      include: DECIDED_INCLUDE,
     });
 
     await this.audit.record({
@@ -564,16 +530,11 @@ export class EquipmentService {
 
     this.metrics.businessEvents.inc({ event: 'equipment_approved' });
 
-    if (updated.owner?.pushToken) {
-      this.push
-        .send({
-          to: updated.owner.pushToken,
-          title: '✅ Equipamento aprovado',
-          body: `"${updated.title}" já está visível no catálogo público.`,
-          data: { type: 'equipment_approved', equipmentId },
-        })
-        .catch(() => {});
-    }
+    notifyOwner(this.push, updated.owner?.pushToken, {
+      title: '✅ Equipamento aprovado',
+      body: approvalNoticeBody(updated.title),
+      data: { type: 'equipment_approved', equipmentId },
+    });
 
     return {
       message: 'Equipamento aprovado com sucesso.',
@@ -585,7 +546,7 @@ export class EquipmentService {
   }
 
   async reject(adminId: string, equipmentId: string, reason?: string) {
-    await this.assertAdmin(adminId);
+    await assertAdmin(this.prisma, adminId);
 
     const equipment = await this.prisma.equipment.findUnique({
       where: { id: equipmentId },
@@ -593,7 +554,7 @@ export class EquipmentService {
     });
 
     if (!equipment) {
-      throw new NotFoundException('Equipamento não encontrado.');
+      throw new NotFoundException(NOT_FOUND);
     }
 
     if (equipment.status === EquipmentStatus.REJECTED) {
@@ -617,26 +578,14 @@ export class EquipmentService {
         rejectionReason,
         rejectedAt: new Date(),
       },
-      include: {
-        owner: { select: { ...OWNER_SELECT, pushToken: true } },
-        category: { select: CATEGORY_SELECT },
-        photos: { orderBy: PHOTOS_ORDER },
-        _count: COMPLETED_RENTALS,
-      },
+      include: DECIDED_INCLUDE,
     });
 
-    if (updated.owner?.pushToken) {
-      this.push
-        .send({
-          to: updated.owner.pushToken,
-          title: 'Anúncio rejeitado',
-          body: rejectionReason
-            ? `"${updated.title}" não foi aprovado. Motivo: ${rejectionReason.replace(/\.+$/, '')}. Corrige o anúncio e guarda para pedir nova revisão.`
-            : `"${updated.title}" não foi aprovado. Corrige o anúncio e guarda para pedir nova revisão.`,
-          data: { type: 'equipment_rejected', equipmentId },
-        })
-        .catch(() => {});
-    }
+    notifyOwner(this.push, updated.owner?.pushToken, {
+      title: 'Anúncio rejeitado',
+      body: rejectionNoticeBody(updated.title, rejectionReason),
+      data: { type: 'equipment_rejected', equipmentId },
+    });
 
     await this.audit.record({
       action: AuditAction.EQUIPMENT_REJECTED,
@@ -668,26 +617,15 @@ export class EquipmentService {
     });
 
     if (!equipment) {
-      throw new NotFoundException('Equipamento não encontrado.');
+      throw new NotFoundException(NOT_FOUND);
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Utilizador não encontrado.');
-    }
-
-    const canManage =
-      user.role === UserRole.ADMIN || equipment.ownerId === userId;
-
-    if (!canManage) {
-      throw new ForbiddenException(
-        'Não tens permissão para alterar este equipamento.',
-      );
-    }
+    const actorRole = await managerRoleOf(
+      this.prisma,
+      userId,
+      equipment.ownerId,
+      'Não tens permissão para alterar este equipamento.',
+    );
 
     if (equipment.status !== EquipmentStatus.ACTIVE) {
       throw new BadRequestException(
@@ -696,7 +634,12 @@ export class EquipmentService {
     }
 
     if (!equipment.isAvailable) {
-      await this.assertOwnerMayReopenListings(equipment.ownerId, user.role);
+      await assertMayReopenListings(
+        this.prisma,
+        equipment.ownerId,
+        actorRole,
+        REOPENING_SUSPENDED,
+      );
     }
 
     const updated = await this.prisma.equipment.update({
@@ -711,7 +654,7 @@ export class EquipmentService {
       targetType: 'Equipment',
       targetId: equipmentId,
       metadata: {
-        actorRole: user.role,
+        actorRole,
         from: equipment.isAvailable,
         to: updated.isAvailable,
         title: updated.title,
@@ -744,14 +687,20 @@ export class EquipmentService {
       throw new NotFoundException(NOT_FOUND);
     }
 
-    const editorRole = await this.managerRoleOf(
+    const editorRole = await managerRoleOf(
+      this.prisma,
       userId,
       existing.ownerId,
       'Não tens permissão para editar este equipamento.',
     );
 
     if (dto.availableNow === true) {
-      await this.assertOwnerMayReopenListings(existing.ownerId, editorRole);
+      await assertMayReopenListings(
+        this.prisma,
+        existing.ownerId,
+        editorRole,
+        REOPENING_SUSPENDED,
+      );
     }
 
     const patch = this.toPatch(dto);
@@ -763,11 +712,14 @@ export class EquipmentService {
 
     const backToReview = returnsToReview({
       status: existing.status,
-      editor: await this.editorOf(editorRole, existing.ownerId),
-      changed: changed.length > 0,
-      moderatedContentChanged: changed.some((field) =>
-        MODERATED_FIELDS.includes(field),
+      editor: await editorOf(
+        this.verifications,
+        'equipment',
+        editorRole,
+        existing.ownerId,
       ),
+      changed: changed.length > 0,
+      moderatedContentChanged: changesModeratedContent(changed),
     });
 
     const data: Prisma.EquipmentUncheckedUpdateInput = {
@@ -799,7 +751,7 @@ export class EquipmentService {
     }
 
     return {
-      message: this.editMessage(backToReview, existing.status),
+      message: editOutcomeMessage(backToReview, existing.status, UPDATED),
       data: EquipmentPresenter.toOwnerListingItem(
         updatedEquipment,
         await this.freeUnitsOf(updatedEquipment),
@@ -822,7 +774,12 @@ export class EquipmentService {
 
     const backToReview = returnsToReview({
       status: equipment.status,
-      editor: await this.editorOf(change.actorRole, equipment.ownerId),
+      editor: await editorOf(
+        this.verifications,
+        'equipment',
+        change.actorRole,
+        equipment.ownerId,
+      ),
       changed: true,
       moderatedContentChanged: change.addedPhotos,
     });
@@ -860,7 +817,8 @@ export class EquipmentService {
       throw new NotFoundException(NOT_FOUND);
     }
 
-    const actorRole = await this.managerRoleOf(
+    const actorRole = await managerRoleOf(
+      this.prisma,
       userId,
       existingEquipment.ownerId,
       'Não tens permissão para remover este equipamento.',
@@ -905,25 +863,35 @@ export class EquipmentService {
     };
   }
 
-  async findPending(
-    adminId: string,
-    query: { page?: number; limit?: number } = {},
-  ) {
-    await this.assertAdmin(adminId);
+  async findPending(adminId: string, query: ListingsPage = {}) {
+    await assertAdmin(this.prisma, adminId);
 
+    return {
+      message: 'Equipamentos pendentes de revisão obtidos com sucesso.',
+      ...(await this.listingsPage(
+        { status: EquipmentStatus.PENDING_REVIEW },
+        { createdAt: 'asc' },
+        query,
+      )),
+    };
+  }
+
+  /** Uma página de anúncios no formato das listas do dono e do admin. */
+  private async listingsPage(
+    where: Prisma.EquipmentWhereInput,
+    orderBy: Prisma.EquipmentOrderByWithRelationInput,
+    query: ListingsPage,
+  ) {
     const page = query.page && query.page > 0 ? query.page : 1;
     const limit =
       query.limit && query.limit > 0 ? query.limit : DEFAULT_LISTINGS_PAGE_SIZE;
-    const where: Prisma.EquipmentWhereInput = {
-      status: EquipmentStatus.PENDING_REVIEW,
-    };
 
     const [items, total] = await Promise.all([
       this.prisma.equipment.findMany({
         where,
         skip: (page - 1) * limit,
         take: limit,
-        orderBy: { createdAt: 'asc' },
+        orderBy,
         include: LISTING_INCLUDE,
       }),
       this.prisma.equipment.count({ where }),
@@ -932,7 +900,6 @@ export class EquipmentService {
     const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
 
     return {
-      message: 'Equipamentos pendentes de revisão obtidos com sucesso.',
       data: await this.withFreeUnits(items, (item, freeUnitsToday) =>
         EquipmentPresenter.toOwnerListingItem(item, freeUnitsToday),
       ),
@@ -947,8 +914,6 @@ export class EquipmentService {
     };
   }
 
-  // Defesa em profundidade: além do RolesGuard no controller, os métodos
-  // de moderação revalidam o role na base de dados.
   /**
    * Tira da listagem os equipamentos sem unidade livre: hoje, quando se pede
    * `onlyAvailableNow`, e no período de `availableFrom` a `availableTo`.
@@ -1042,46 +1007,6 @@ export class EquipmentService {
     return freeUnits.get(equipment.id) ?? 0;
   }
 
-  /**
-   * Um provider suspenso por strikes não pode voltar a pôr os anúncios a
-   * aceitar reservas antes de a suspensão acabar. O admin pode fazê-lo por ele.
-   */
-  private async assertOwnerMayReopenListings(
-    ownerId: string,
-    actorRole: UserRole,
-  ) {
-    if (actorRole === UserRole.ADMIN) {
-      return;
-    }
-
-    const owner = await this.prisma.user.findUnique({
-      where: { id: ownerId },
-      select: { listingsSuspendedUntil: true },
-    });
-
-    if (
-      owner?.listingsSuspendedUntil &&
-      owner.listingsSuspendedUntil > new Date()
-    ) {
-      throw new ForbiddenException(
-        'Os teus anúncios estão suspensos por cancelamentos de reservas confirmadas e ainda não podem voltar a aceitar reservas.',
-      );
-    }
-  }
-
-  private async assertAdmin(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user || user.role !== UserRole.ADMIN) {
-      throw new ForbiddenException(
-        'Não tens permissão para executar esta operação.',
-      );
-    }
-  }
-
   /** A categoria existe, está activa e serve para equipamentos. */
   private async assertEquipmentCategory(categoryId: string) {
     const category = await this.prisma.category.findFirst({
@@ -1097,55 +1022,6 @@ export class EquipmentService {
         'Esta categoria é de serviços. Escolhe uma categoria de equipamentos.',
       );
     }
-  }
-
-  /**
-   * Este dono publica sem passar pela revisão: é um provider verificado, ou
-   * a auto-aprovação está ligada no ambiente (desenvolvimento).
-   */
-  private async publishesWithoutReview(ownerId: string): Promise<boolean> {
-    return (
-      process.env.AUTO_APPROVE_EQUIPMENT === 'true' ||
-      (await this.verifications.isVerified(ownerId))
-    );
-  }
-
-  private async editorOf(
-    role: UserRole,
-    ownerId: string,
-  ): Promise<ListingEditor> {
-    if (role === UserRole.ADMIN) {
-      return 'admin';
-    }
-
-    return (await this.publishesWithoutReview(ownerId))
-      ? 'trusted-owner'
-      : 'owner';
-  }
-
-  /**
-   * Confirma que quem pede é o dono do anúncio ou um admin, e devolve o
-   * papel dele.
-   */
-  private async managerRoleOf(
-    userId: string,
-    ownerId: string,
-    forbiddenMessage: string,
-  ): Promise<UserRole> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Utilizador não encontrado.');
-    }
-
-    if (user.role !== UserRole.ADMIN && ownerId !== userId) {
-      throw new ForbiddenException(forbiddenMessage);
-    }
-
-    return user.role;
   }
 
   /** O pedido de edição com os nomes das colunas. O que não veio fica undefined. */
@@ -1167,14 +1043,6 @@ export class EquipmentService {
       condition: dto.condition,
       quantity: dto.quantity,
     };
-  }
-
-  private editMessage(backToReview: boolean, previous: EquipmentStatus) {
-    if (!backToReview) {
-      return UPDATED;
-    }
-
-    return previous === EquipmentStatus.REJECTED ? RESUBMITTED : SENT_TO_REVIEW;
   }
 
   /**

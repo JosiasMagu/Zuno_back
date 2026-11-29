@@ -14,6 +14,11 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** A suspensão dos anúncios por strikes ainda está a correr? */
+export function listingsSuspended(until: Date | null | undefined): boolean {
+  return !!until && until > new Date();
+}
+
 export interface ProviderStrikeInput {
   providerId: string;
   /** Quem cancelou: é o autor do strike na auditoria. */

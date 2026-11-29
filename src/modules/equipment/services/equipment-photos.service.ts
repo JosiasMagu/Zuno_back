@@ -1,20 +1,21 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { EquipmentStatus, UserRole } from '@prisma/client';
+import { EquipmentStatus } from '@prisma/client';
 
 import { PrismaService } from '../../../shared/db/prisma.service';
 import { CloudinaryService } from '../../../shared/cloudinary/cloudinary.service';
+import { managerRoleOf } from '../../../shared/moderation/listing-access';
+import {
+  PHOTOS_SENT_TO_REVIEW,
+  photoRemovedMessage,
+} from '../../../shared/moderation/listing-notices';
 import { EquipmentService } from './equipment.service';
 
 // Maximo de fotos por equipamento
 const MAX_PHOTOS_PER_EQUIPMENT = 10;
-
-const BACK_TO_REVIEW =
-  ' Como as fotos mudaram, o anúncio volta à revisão antes de ficar público.';
 
 @Injectable()
 export class EquipmentPhotosService {
@@ -46,23 +47,12 @@ export class EquipmentPhotosService {
       throw new NotFoundException('Equipamento não encontrado.');
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Utilizador não encontrado.');
-    }
-
-    const canManage =
-      user.role === UserRole.ADMIN || equipment.ownerId === userId;
-
-    if (!canManage) {
-      throw new ForbiddenException(
-        'Não tens permissão para adicionar fotos a este equipamento.',
-      );
-    }
+    const actorRole = await managerRoleOf(
+      this.prisma,
+      userId,
+      equipment.ownerId,
+      'Não tens permissão para adicionar fotos a este equipamento.',
+    );
 
     if (equipment.photos.length >= MAX_PHOTOS_PER_EQUIPMENT) {
       throw new BadRequestException(
@@ -107,13 +97,13 @@ export class EquipmentPhotosService {
 
     const backToReview = await this.equipment.reviewAfterPhotoChange({
       actorId: userId,
-      actorRole: user.role,
+      actorRole,
       equipment,
       addedPhotos: true,
     });
 
     return {
-      message: `Foto adicionada com sucesso.${backToReview ? BACK_TO_REVIEW : ''}`,
+      message: `Foto adicionada com sucesso.${backToReview ? PHOTOS_SENT_TO_REVIEW : ''}`,
       data: {
         id: photo.id,
         url: photo.url,
@@ -154,23 +144,12 @@ export class EquipmentPhotosService {
       throw new NotFoundException('Equipamento não encontrado.');
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Utilizador não encontrado.');
-    }
-
-    const canManage =
-      user.role === UserRole.ADMIN || equipment.ownerId === userId;
-
-    if (!canManage) {
-      throw new ForbiddenException(
-        'Não tens permissão para adicionar fotos a este equipamento.',
-      );
-    }
+    const actorRole = await managerRoleOf(
+      this.prisma,
+      userId,
+      equipment.ownerId,
+      'Não tens permissão para adicionar fotos a este equipamento.',
+    );
 
     const currentCount = equipment.photos.length;
     const remaining = MAX_PHOTOS_PER_EQUIPMENT - currentCount;
@@ -212,13 +191,13 @@ export class EquipmentPhotosService {
 
     const backToReview = await this.equipment.reviewAfterPhotoChange({
       actorId: userId,
-      actorRole: user.role,
+      actorRole,
       equipment,
       addedPhotos: true,
     });
 
     return {
-      message: `${photos.length} foto(s) adicionada(s) com sucesso.${backToReview ? BACK_TO_REVIEW : ''}`,
+      message: `${photos.length} foto(s) adicionada(s) com sucesso.${backToReview ? PHOTOS_SENT_TO_REVIEW : ''}`,
       data: photos.map((photo) => ({
         id: photo.id,
         url: photo.url,
@@ -248,21 +227,12 @@ export class EquipmentPhotosService {
       throw new NotFoundException('Equipamento não encontrado.');
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Utilizador não encontrado.');
-    }
-
-    const canManage =
-      user.role === UserRole.ADMIN || equipment.ownerId === userId;
-
-    if (!canManage) {
-      throw new ForbiddenException('Não tens permissão para esta operação.');
-    }
+    await managerRoleOf(
+      this.prisma,
+      userId,
+      equipment.ownerId,
+      'Não tens permissão para esta operação.',
+    );
 
     // Remove isPrimary de todas e define na seleccionada - dentro de transaccao
     await this.prisma.$transaction([
@@ -302,21 +272,12 @@ export class EquipmentPhotosService {
       throw new NotFoundException('Equipamento não encontrado.');
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Utilizador não encontrado.');
-    }
-
-    const canManage =
-      user.role === UserRole.ADMIN || equipment.ownerId === userId;
-
-    if (!canManage) {
-      throw new ForbiddenException('Não tens permissão para apagar esta foto.');
-    }
+    const actorRole = await managerRoleOf(
+      this.prisma,
+      userId,
+      equipment.ownerId,
+      'Não tens permissão para apagar esta foto.',
+    );
 
     // Apaga no Cloudinary e na base de dados em paralelo
     await Promise.all([
@@ -343,16 +304,12 @@ export class EquipmentPhotosService {
 
     const backToReview = await this.equipment.reviewAfterPhotoChange({
       actorId: userId,
-      actorRole: user.role,
+      actorRole,
       equipment,
       addedPhotos: false,
     });
 
-    return {
-      message: backToReview
-        ? 'Foto removida. O anúncio foi enviado de novo para revisão.'
-        : 'Foto removida com sucesso.',
-    };
+    return { message: photoRemovedMessage(backToReview) };
   }
 
   // Listar fotos de um equipamento

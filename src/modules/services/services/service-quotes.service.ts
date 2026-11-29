@@ -30,6 +30,7 @@ import {
   writeConflict,
 } from '../../../shared/db/serializable-transaction';
 import { carriesOnWork } from '../../../shared/moderation/listing-moderation';
+import { listingsSuspended } from '../../../shared/strikes/provider-strikes';
 import { CreateServiceQuoteDto } from '../dto/create-service-quote.dto';
 import { ServiceQuotePresenter } from '../presenters/service-quote.presenter';
 import { ServiceBookingNotifier } from './service-booking-notifier.service';
@@ -646,11 +647,9 @@ export class ServiceQuotesService {
     status: ServiceStatus;
     provider: { listingsSuspendedUntil: Date | null };
   }) {
-    const suspendedUntil = service.provider.listingsSuspendedUntil;
-
     if (
       !carriesOnWork(service.status) ||
-      (suspendedUntil && suspendedUntil > new Date())
+      listingsSuspended(service.provider.listingsSuspendedUntil)
     ) {
       throw new BadRequestException(
         'Este serviço já não está a aceitar trabalhos.',

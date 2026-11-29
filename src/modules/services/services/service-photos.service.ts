@@ -1,19 +1,20 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ServiceStatus, UserRole } from '@prisma/client';
+import { ServiceStatus } from '@prisma/client';
 
 import { CloudinaryService } from '../../../shared/cloudinary/cloudinary.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import { managerRoleOf } from '../../../shared/moderation/listing-access';
+import {
+  PHOTOS_SENT_TO_REVIEW,
+  photoRemovedMessage,
+} from '../../../shared/moderation/listing-notices';
 import { ServicesService } from './services.service';
 
 const MAX_PHOTOS_PER_SERVICE = 10;
-
-const BACK_TO_REVIEW =
-  ' Como as fotos mudaram, o anúncio volta à revisão antes de ficar público.';
 
 @Injectable()
 export class ServicePhotosService {
@@ -43,23 +44,12 @@ export class ServicePhotosService {
       throw new NotFoundException('Serviço não encontrado.');
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Utilizador não encontrado.');
-    }
-
-    const canManage =
-      user.role === UserRole.ADMIN || service.providerId === userId;
-
-    if (!canManage) {
-      throw new ForbiddenException(
-        'Não tens permissão para adicionar fotos a este serviço.',
-      );
-    }
+    const actorRole = await managerRoleOf(
+      this.prisma,
+      userId,
+      service.providerId,
+      'Não tens permissão para adicionar fotos a este serviço.',
+    );
 
     if (service.photos.length >= MAX_PHOTOS_PER_SERVICE) {
       throw new BadRequestException(
@@ -98,13 +88,13 @@ export class ServicePhotosService {
 
     const backToReview = await this.services.reviewAfterPhotoChange({
       actorId: userId,
-      actorRole: user.role,
+      actorRole,
       service,
       addedPhotos: true,
     });
 
     return {
-      message: `Foto adicionada com sucesso.${backToReview ? BACK_TO_REVIEW : ''}`,
+      message: `Foto adicionada com sucesso.${backToReview ? PHOTOS_SENT_TO_REVIEW : ''}`,
       data: {
         id: photo.id,
         url: photo.url,
@@ -143,23 +133,12 @@ export class ServicePhotosService {
       throw new NotFoundException('Serviço não encontrado.');
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Utilizador não encontrado.');
-    }
-
-    const canManage =
-      user.role === UserRole.ADMIN || service.providerId === userId;
-
-    if (!canManage) {
-      throw new ForbiddenException(
-        'Não tens permissão para adicionar fotos a este serviço.',
-      );
-    }
+    const actorRole = await managerRoleOf(
+      this.prisma,
+      userId,
+      service.providerId,
+      'Não tens permissão para adicionar fotos a este serviço.',
+    );
 
     const currentCount = service.photos.length;
     const remaining = MAX_PHOTOS_PER_SERVICE - currentCount;
@@ -195,13 +174,13 @@ export class ServicePhotosService {
 
     const backToReview = await this.services.reviewAfterPhotoChange({
       actorId: userId,
-      actorRole: user.role,
+      actorRole,
       service,
       addedPhotos: true,
     });
 
     return {
-      message: `${photos.length} foto(s) adicionada(s) com sucesso.${backToReview ? BACK_TO_REVIEW : ''}`,
+      message: `${photos.length} foto(s) adicionada(s) com sucesso.${backToReview ? PHOTOS_SENT_TO_REVIEW : ''}`,
       data: photos.map((photo) => ({
         id: photo.id,
         url: photo.url,
@@ -230,21 +209,12 @@ export class ServicePhotosService {
       throw new NotFoundException('Serviço não encontrado.');
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Utilizador não encontrado.');
-    }
-
-    const canManage =
-      user.role === UserRole.ADMIN || service.providerId === userId;
-
-    if (!canManage) {
-      throw new ForbiddenException('Não tens permissão para esta operação.');
-    }
+    await managerRoleOf(
+      this.prisma,
+      userId,
+      service.providerId,
+      'Não tens permissão para esta operação.',
+    );
 
     await this.prisma.$transaction([
       this.prisma.servicePhoto.updateMany({
@@ -281,21 +251,12 @@ export class ServicePhotosService {
       throw new NotFoundException('Serviço não encontrado.');
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Utilizador não encontrado.');
-    }
-
-    const canManage =
-      user.role === UserRole.ADMIN || service.providerId === userId;
-
-    if (!canManage) {
-      throw new ForbiddenException('Não tens permissão para apagar esta foto.');
-    }
+    const actorRole = await managerRoleOf(
+      this.prisma,
+      userId,
+      service.providerId,
+      'Não tens permissão para apagar esta foto.',
+    );
 
     await Promise.all([
       photo.publicId
@@ -318,19 +279,13 @@ export class ServicePhotosService {
       }
     }
 
-    // Tirar uma foto não mostra nada de novo, mas num anúncio rejeitado é
-    // uma correcção e pede nova revisão.
     const backToReview = await this.services.reviewAfterPhotoChange({
       actorId: userId,
-      actorRole: user.role,
+      actorRole,
       service,
       addedPhotos: false,
     });
 
-    return {
-      message: backToReview
-        ? 'Foto removida. O anúncio foi enviado de novo para revisão.'
-        : 'Foto removida com sucesso.',
-    };
+    return { message: photoRemovedMessage(backToReview) };
   }
 }

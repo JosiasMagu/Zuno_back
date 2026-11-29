@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -15,11 +14,11 @@ import {
   ProviderOperation,
   ProviderOperationKind,
   ProviderOperationStatus,
-  UserRole,
 } from '@prisma/client';
 
 import { ApiErrors } from '../../../common/exceptions/api.exception';
 import { ErrorCode } from '../../../common/exceptions/error-codes';
+import { assertAdmin } from '../../../shared/access/assert-admin';
 import {
   AuditService,
   SYSTEM_ACTOR_ID,
@@ -150,7 +149,7 @@ export class PayoutDispatcher {
    * executar à mão.
    */
   async approve(adminId: string, payoutId: string) {
-    await this.assertAdmin(adminId);
+    await assertAdmin(this.prisma, adminId);
 
     await runSerializable(
       this.prisma,
@@ -222,7 +221,7 @@ export class PayoutDispatcher {
    * era pagar duas vezes.
    */
   async retry(adminId: string, payoutId: string) {
-    await this.assertAdmin(adminId);
+    await assertAdmin(this.prisma, adminId);
 
     if (await this.sentAfterAll(payoutId)) {
       throw ApiErrors.conflict(
@@ -510,18 +509,5 @@ export class PayoutDispatcher {
     );
 
     return { payoutId, executed: !paidTwice, paidTwice };
-  }
-
-  private async assertAdmin(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true },
-    });
-
-    if (user?.role !== UserRole.ADMIN) {
-      throw new ForbiddenException(
-        'Não tens permissão para executar esta operação.',
-      );
-    }
   }
 }

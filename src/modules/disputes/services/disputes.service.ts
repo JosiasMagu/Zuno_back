@@ -24,6 +24,7 @@ import {
 
 import { ApiErrors } from '../../../common/exceptions/api.exception';
 import { ErrorCode } from '../../../common/exceptions/error-codes';
+import { assertAdmin } from '../../../shared/access/assert-admin';
 import {
   AuditService,
   SYSTEM_ACTOR_ID,
@@ -1168,7 +1169,7 @@ export class DisputesService {
    * dinheiro num estado que permite resolvê-la.
    */
   private async loadForResolution(userId: string, disputeId: string) {
-    await this.assertAdmin(userId);
+    await assertAdmin(this.prisma, userId);
 
     const dispute = await this.prisma.dispute.findUnique({
       where: { id: disputeId },
@@ -1668,18 +1669,5 @@ export class DisputesService {
     });
 
     return user?.role === UserRole.ADMIN;
-  }
-
-  private async assertAdmin(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user || user.role !== UserRole.ADMIN) {
-      throw new ForbiddenException(
-        'Não tens permissão para executar esta operação.',
-      );
-    }
   }
 }

@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -14,6 +13,7 @@ import {
   UserRole,
 } from '@prisma/client';
 
+import { assertAdmin } from '../../../shared/access/assert-admin';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { categoryScope } from '../../../shared/categories/category-scope';
 import { PrismaService } from '../../../shared/db/prisma.service';
@@ -23,11 +23,26 @@ import {
 } from '../../../shared/db/serializable-transaction';
 import { hideFromOutsiders } from '../../../shared/moderation/hide-from-outsiders';
 import {
+  assertMayReopenListings,
+  editorOf,
+  managerRoleOf,
+  promoteToProvider,
+  publisherOf,
+  publishesWithoutReview,
+} from '../../../shared/moderation/listing-access';
+import {
   changedFields,
-  ListingEditor,
+  changesModeratedContent,
   returnsToReview,
 } from '../../../shared/moderation/listing-moderation';
+import {
+  approvalNoticeBody,
+  editOutcomeMessage,
+  notifyOwner,
+  rejectionNoticeBody,
+} from '../../../shared/moderation/listing-notices';
 import { PushService } from '../../../shared/push/push.service';
+import { listingsSuspended } from '../../../shared/strikes/provider-strikes';
 import { VerificationsService } from '../../verifications/services/verifications.service';
 import { CreateServiceDto } from '../dto/create-service.dto';
 import {
@@ -79,6 +94,12 @@ const LISTING_INCLUDE = {
   _count: COMPLETED_JOBS,
 } satisfies Prisma.ServiceInclude;
 
+/** O anúncio depois da decisão de um admin, com o destino do aviso ao provider. */
+const DECIDED_INCLUDE = {
+  ...LISTING_INCLUDE,
+  provider: { select: { ...PROVIDER_SELECT, pushToken: true } },
+} satisfies Prisma.ServiceInclude;
+
 /** O que uma edição precisa de saber do anúncio para ver o que muda. */
 const EDITABLE_SELECT = {
   id: true,
@@ -97,13 +118,6 @@ const EDITABLE_SELECT = {
   urgentSurcharge: true,
 } satisfies Prisma.ServiceSelect;
 
-/** O que um admin aprovou. Mudá-lo devolve o anúncio à revisão. */
-const MODERATED_FIELDS: readonly string[] = [
-  'title',
-  'description',
-  'categoryId',
-];
-
 /** Reservas em que o serviço ainda tem trabalho ou dinheiro por fechar. */
 const BOOKINGS_IN_PROGRESS: ServiceBookingStatus[] = [
   ServiceBookingStatus.PENDING,
@@ -113,12 +127,10 @@ const BOOKINGS_IN_PROGRESS: ServiceBookingStatus[] = [
 
 const NOT_FOUND = 'Serviço não encontrado.';
 const UPDATED = 'Serviço atualizado com sucesso.';
-const SENT_TO_REVIEW =
-  'Alterações guardadas. Como mudou o que tinha sido aprovado, o anúncio volta à revisão antes de ficar público.';
-const RESUBMITTED =
-  'Alterações guardadas. O anúncio foi enviado de novo para revisão.';
 const REMOVAL_BLOCKED =
   'Este serviço tem reservas em curso. Pausa o anúncio para não receber mais pedidos e remove-o quando elas terminarem.';
+const REOPENING_SUSPENDED =
+  'Os teus anúncios estão suspensos por cancelamentos de reservas e ainda não podem voltar a aceitar pedidos.';
 
 /** Quantos anúncios por página nas listas do provider e do admin, por omissão. */
 const DEFAULT_LISTINGS_PAGE_SIZE = 50;
@@ -139,38 +151,9 @@ export class ServicesService {
 
   async create(providerId: string, dto: CreateServiceDto) {
     const categoryId = dto.categoryId.trim();
+    const provider = await publisherOf(this.prisma, providerId);
 
-    // Providers suspensos por strikes não publicam listagens.
-    const provider = await this.prisma.user.findUnique({
-      where: { id: providerId },
-      select: { role: true, listingsSuspendedUntil: true },
-    });
-
-    if (
-      provider?.listingsSuspendedUntil &&
-      provider.listingsSuspendedUntil > new Date()
-    ) {
-      throw new ForbiddenException(
-        'A tua conta está temporariamente suspensa de publicar listagens devido a cancelamentos de reservas confirmadas.',
-      );
-    }
-
-    const category = await this.prisma.category.findFirst({
-      where: { id: categoryId, isActive: true },
-    });
-
-    if (!category) {
-      throw new BadRequestException('Categoria não encontrada ou inativa.');
-    }
-
-    if (
-      category.kind !== CategoryKind.SERVICE &&
-      category.kind !== CategoryKind.BOTH
-    ) {
-      throw new BadRequestException(
-        'Esta categoria não está marcada para serviços.',
-      );
-    }
+    await this.assertServiceCategory(categoryId);
 
     const pricingType = dto.pricingType ?? ServicePricingType.FIXED;
 
@@ -190,17 +173,14 @@ export class ServicesService {
       );
     }
 
-    const autoApprove = await this.publishesWithoutReview(providerId);
+    const autoApprove = await publishesWithoutReview(
+      this.verifications,
+      'service',
+      providerId,
+    );
 
-    // Quem publica passa a PROVIDER, como no equipamento. O papel só serve à
-    // app para mostrar a área de provider: as permissões decidem-se pela
-    // posse do serviço e pela posição em cada reserva.
-    if (provider?.role === UserRole.CLIENT) {
-      await this.prisma.user.update({
-        where: { id: providerId },
-        data: { role: UserRole.PROVIDER },
-      });
-    }
+    // Só depois de o pedido estar validado: um anúncio recusado não muda a conta.
+    await promoteToProvider(this.prisma, providerId, provider);
 
     const service = await this.prisma.service.create({
       data: {
@@ -363,7 +343,8 @@ export class ServicesService {
       throw new NotFoundException(NOT_FOUND);
     }
 
-    await this.managerRoleOf(
+    await managerRoleOf(
+      this.prisma,
       userId,
       service.providerId,
       'Não tens permissão para ver este anúncio.',
@@ -398,7 +379,7 @@ export class ServicesService {
   }
 
   async findPending(adminId: string, query: ListingsPage = {}) {
-    await this.assertAdmin(adminId);
+    await assertAdmin(this.prisma, adminId);
 
     return {
       message: 'Serviços pendentes de revisão obtidos com sucesso.',
@@ -411,7 +392,7 @@ export class ServicesService {
   }
 
   async approve(adminId: string, serviceId: string) {
-    await this.assertAdmin(adminId);
+    await assertAdmin(this.prisma, adminId);
 
     const service = await this.prisma.service.findUnique({
       where: { id: serviceId },
@@ -423,7 +404,7 @@ export class ServicesService {
     });
 
     if (!service) {
-      throw new NotFoundException('Serviço não encontrado.');
+      throw new NotFoundException(NOT_FOUND);
     }
 
     if (service.status === ServiceStatus.ACTIVE) {
@@ -436,30 +417,22 @@ export class ServicesService {
       );
     }
 
-    const suspendedUntil = service.provider?.listingsSuspendedUntil;
-    const providerIsSuspended = !!suspendedUntil && suspendedUntil > new Date();
-
     const updated = await this.prisma.service.update({
       where: { id: serviceId },
       data: {
         status: ServiceStatus.ACTIVE,
         // A aprovação não desfaz uma suspensão por strikes: o anúncio fica
         // aprovado, mas pausado até a suspensão acabar.
-        isActive: !providerIsSuspended,
+        isActive: !listingsSuspended(service.provider?.listingsSuspendedUntil),
         rejectionReason: null,
         rejectedAt: null,
       },
-      include: {
-        provider: { select: { ...PROVIDER_SELECT, pushToken: true } },
-        category: { select: CATEGORY_SELECT },
-        photos: { orderBy: PHOTOS_ORDER },
-        _count: COMPLETED_JOBS,
-      },
+      include: DECIDED_INCLUDE,
     });
 
-    this.notifyProvider(updated.provider?.pushToken, {
+    notifyOwner(this.push, updated.provider?.pushToken, {
       title: 'Serviço aprovado',
-      body: `"${updated.title}" já está visível no catálogo público.`,
+      body: approvalNoticeBody(updated.title),
       data: { type: 'service_approved', serviceId },
     });
 
@@ -478,7 +451,7 @@ export class ServicesService {
   }
 
   async reject(adminId: string, serviceId: string, reason?: string) {
-    await this.assertAdmin(adminId);
+    await assertAdmin(this.prisma, adminId);
 
     const service = await this.prisma.service.findUnique({
       where: { id: serviceId },
@@ -486,7 +459,7 @@ export class ServicesService {
     });
 
     if (!service) {
-      throw new NotFoundException('Serviço não encontrado.');
+      throw new NotFoundException(NOT_FOUND);
     }
 
     if (service.status === ServiceStatus.REJECTED) {
@@ -510,19 +483,12 @@ export class ServicesService {
         rejectionReason,
         rejectedAt: new Date(),
       },
-      include: {
-        provider: { select: { ...PROVIDER_SELECT, pushToken: true } },
-        category: { select: CATEGORY_SELECT },
-        photos: { orderBy: PHOTOS_ORDER },
-        _count: COMPLETED_JOBS,
-      },
+      include: DECIDED_INCLUDE,
     });
 
-    this.notifyProvider(updated.provider?.pushToken, {
+    notifyOwner(this.push, updated.provider?.pushToken, {
       title: 'Anúncio rejeitado',
-      body: rejectionReason
-        ? `"${updated.title}" não foi aprovado. Motivo: ${rejectionReason.replace(/\.+$/, '')}. Corrige o anúncio e guarda para pedir nova revisão.`
-        : `"${updated.title}" não foi aprovado. Corrige o anúncio e guarda para pedir nova revisão.`,
+      body: rejectionNoticeBody(updated.title, rejectionReason),
       data: { type: 'service_rejected', serviceId },
     });
 
@@ -553,26 +519,15 @@ export class ServicesService {
     });
 
     if (!service) {
-      throw new NotFoundException('Serviço não encontrado.');
+      throw new NotFoundException(NOT_FOUND);
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Utilizador não encontrado.');
-    }
-
-    const canManage =
-      user.role === UserRole.ADMIN || service.providerId === userId;
-
-    if (!canManage) {
-      throw new ForbiddenException(
-        'Não tens permissão para alterar este serviço.',
-      );
-    }
+    const actorRole = await managerRoleOf(
+      this.prisma,
+      userId,
+      service.providerId,
+      'Não tens permissão para alterar este serviço.',
+    );
 
     if (service.status !== ServiceStatus.ACTIVE) {
       throw new BadRequestException(
@@ -580,8 +535,13 @@ export class ServicesService {
       );
     }
 
-    if (!service.isActive && user.role !== UserRole.ADMIN) {
-      await this.assertProviderMayReopenListings(service.providerId);
+    if (!service.isActive) {
+      await assertMayReopenListings(
+        this.prisma,
+        service.providerId,
+        actorRole,
+        REOPENING_SUSPENDED,
+      );
     }
 
     const updated = await this.prisma.service.update({
@@ -613,7 +573,8 @@ export class ServicesService {
       throw new NotFoundException(NOT_FOUND);
     }
 
-    const editorRole = await this.managerRoleOf(
+    const editorRole = await managerRoleOf(
+      this.prisma,
       userId,
       existing.providerId,
       'Não tens permissão para editar este serviço.',
@@ -644,11 +605,14 @@ export class ServicesService {
 
     const backToReview = returnsToReview({
       status: existing.status,
-      editor: await this.editorOf(editorRole, existing.providerId),
-      changed: changed.length > 0,
-      moderatedContentChanged: changed.some((field) =>
-        MODERATED_FIELDS.includes(field),
+      editor: await editorOf(
+        this.verifications,
+        'service',
+        editorRole,
+        existing.providerId,
       ),
+      changed: changed.length > 0,
+      moderatedContentChanged: changesModeratedContent(changed),
     });
 
     const updated = await this.prisma.service.update({
@@ -677,7 +641,7 @@ export class ServicesService {
     }
 
     return {
-      message: this.editMessage(backToReview, existing.status),
+      message: editOutcomeMessage(backToReview, existing.status, UPDATED),
       data: ServicePresenter.toProviderListingItem(updated),
     };
   }
@@ -697,7 +661,12 @@ export class ServicesService {
 
     const backToReview = returnsToReview({
       status: service.status,
-      editor: await this.editorOf(change.actorRole, service.providerId),
+      editor: await editorOf(
+        this.verifications,
+        'service',
+        change.actorRole,
+        service.providerId,
+      ),
       changed: true,
       moderatedContentChanged: change.addedPhotos,
     });
@@ -732,7 +701,8 @@ export class ServicesService {
       throw new NotFoundException(NOT_FOUND);
     }
 
-    const actorRole = await this.managerRoleOf(
+    const actorRole = await managerRoleOf(
+      this.prisma,
       userId,
       existing.providerId,
       'Não tens permissão para remover este serviço.',
@@ -831,56 +801,6 @@ export class ServicesService {
     }
   }
 
-  /**
-   * Este provider publica sem passar pela revisão: é verificado, ou a
-   * auto-aprovação está ligada no ambiente (desenvolvimento). A mesma regra
-   * dos equipamentos.
-   */
-  private async publishesWithoutReview(providerId: string): Promise<boolean> {
-    return (
-      process.env.AUTO_APPROVE_SERVICES === 'true' ||
-      (await this.verifications.isVerified(providerId))
-    );
-  }
-
-  private async editorOf(
-    role: UserRole,
-    providerId: string,
-  ): Promise<ListingEditor> {
-    if (role === UserRole.ADMIN) {
-      return 'admin';
-    }
-
-    return (await this.publishesWithoutReview(providerId))
-      ? 'trusted-owner'
-      : 'owner';
-  }
-
-  /**
-   * Confirma que quem pede é o provider do anúncio ou um admin, e devolve o
-   * papel dele.
-   */
-  private async managerRoleOf(
-    userId: string,
-    providerId: string,
-    forbiddenMessage: string,
-  ): Promise<UserRole> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Utilizador não encontrado.');
-    }
-
-    if (user.role !== UserRole.ADMIN && providerId !== userId) {
-      throw new ForbiddenException(forbiddenMessage);
-    }
-
-    return user.role;
-  }
-
   /** O pedido de edição com os nomes das colunas. O que não veio fica undefined. */
   private toPatch(dto: UpdateServiceDto) {
     return {
@@ -895,26 +815,6 @@ export class ServicesService {
       longitude: dto.longitude,
       acceptsUrgent: dto.acceptsUrgent,
     };
-  }
-
-  private editMessage(backToReview: boolean, previous: ServiceStatus) {
-    if (!backToReview) {
-      return UPDATED;
-    }
-
-    return previous === ServiceStatus.REJECTED ? RESUBMITTED : SENT_TO_REVIEW;
-  }
-
-  /** Aviso ao provider sobre a moderação. Se falhar, não trava a operação. */
-  private notifyProvider(
-    pushToken: string | null | undefined,
-    notice: { title: string; body: string; data: Record<string, string> },
-  ) {
-    if (!pushToken) {
-      return;
-    }
-
-    this.push.send({ to: pushToken, ...notice }).catch(() => {});
   }
 
   private buildOrderBy(
@@ -940,41 +840,6 @@ export class ServicesService {
       case ServiceSortBy.NEWEST:
       default:
         return [{ createdAt: 'desc' }];
-    }
-  }
-
-  // Defesa em profundidade: além do RolesGuard no controller, os métodos
-  // de moderação revalidam o role na base de dados.
-  /**
-   * Um provider com os anúncios suspensos por strikes não reabre um serviço
-   * antes de a suspensão acabar.
-   */
-  private async assertProviderMayReopenListings(providerId: string) {
-    const provider = await this.prisma.user.findUnique({
-      where: { id: providerId },
-      select: { listingsSuspendedUntil: true },
-    });
-
-    if (
-      provider?.listingsSuspendedUntil &&
-      provider.listingsSuspendedUntil > new Date()
-    ) {
-      throw new ForbiddenException(
-        'Os teus anúncios estão suspensos por cancelamentos de reservas e ainda não podem voltar a aceitar pedidos.',
-      );
-    }
-  }
-
-  private async assertAdmin(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true },
-    });
-
-    if (!user || user.role !== UserRole.ADMIN) {
-      throw new ForbiddenException(
-        'Não tens permissão para executar esta operação.',
-      );
     }
   }
 }

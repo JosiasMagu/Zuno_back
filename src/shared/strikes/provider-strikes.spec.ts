@@ -6,7 +6,7 @@ import {
 } from '@prisma/client';
 
 import { AuditService, SYSTEM_ACTOR_ID } from '../audit/audit.service';
-import { issueProviderStrike } from './provider-strikes';
+import { issueProviderStrike, listingsSuspended } from './provider-strikes';
 
 const PROVIDER_ID = 'provider-uuid-001';
 const BOOKING_ID = 'booking-uuid-001';
@@ -159,5 +159,28 @@ describe('issueProviderStrike', () => {
       where: { providerId: PROVIDER_ID, status: ServiceStatus.ACTIVE },
       data: { isActive: false },
     });
+  });
+});
+
+describe('listingsSuspended', () => {
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(NOW.getTime());
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('is true while the suspension date is still ahead', () => {
+    expect(listingsSuspended(new Date(NOW.getTime() + DAY_MS))).toBe(true);
+  });
+
+  it('is false once the suspension date has passed', () => {
+    expect(listingsSuspended(new Date(NOW.getTime() - DAY_MS))).toBe(false);
+  });
+
+  it('is false for an account that was never suspended', () => {
+    expect(listingsSuspended(null)).toBe(false);
+    expect(listingsSuspended(undefined)).toBe(false);
   });
 });
