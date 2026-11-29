@@ -40,7 +40,10 @@ import {
 import { PrismaService } from '../../../shared/db/prisma.service';
 import { OPEN_DISPUTES } from '../../../shared/disputes/open-disputes';
 import { carriesOnWork } from '../../../shared/moderation/listing-moderation';
-import { runSerializable } from '../../../shared/db/serializable-transaction';
+import {
+  runSerializable,
+  writeConflict,
+} from '../../../shared/db/serializable-transaction';
 import { PushService } from '../../../shared/push/push.service';
 import { itemFailureOf } from '../../../shared/scheduling/job-failures';
 import { processDue } from '../../../shared/scheduling/process-due';
@@ -759,7 +762,7 @@ export class BookingsService {
   /**
    * Corre `work` numa transacção serializável. Se o Postgres a abortar por
    * conflito com outra transacção em simultâneo (P2034), quem perdeu a
-   * corrida recebe `conflictMessage` como 400, em vez de um erro 500.
+   * corrida recebe `conflictMessage` como 409, em vez de um erro 500.
    */
   private runSerializable<T>(
     work: (tx: Prisma.TransactionClient) => Promise<T>,
@@ -769,7 +772,7 @@ export class BookingsService {
     return runSerializable(
       this.prisma,
       work,
-      () => new BadRequestException(conflictMessage),
+      writeConflict(conflictMessage),
       timeoutMs,
     );
   }

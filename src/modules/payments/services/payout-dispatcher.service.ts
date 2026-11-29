@@ -25,7 +25,10 @@ import {
   SYSTEM_ACTOR_ID,
 } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
-import { runSerializable } from '../../../shared/db/serializable-transaction';
+import {
+  runSerializable,
+  writeConflict,
+} from '../../../shared/db/serializable-transaction';
 import { itemFailureOf } from '../../../shared/scheduling/job-failures';
 import { processDue } from '../../../shared/scheduling/process-due';
 import { captureUnhandled } from '../../../shared/sentry/sentry';
@@ -78,12 +81,9 @@ const PAYOUT_INCLUDE = {
   },
 } as const;
 
-function payoutConflict() {
-  return ApiErrors.conflict(
-    ErrorCode.CONFLICT,
-    'Outro pedido mexeu neste payout ao mesmo tempo. Actualiza e tenta de novo.',
-  );
-}
+const payoutConflict = writeConflict(
+  'Outro pedido mexeu neste payout ao mesmo tempo. Actualiza e tenta de novo.',
+);
 
 /**
  * Envio dos payouts pelo fornecedor. Até um valor configurável saem sozinhos;

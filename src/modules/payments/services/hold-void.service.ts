@@ -26,7 +26,10 @@ import {
 } from '../../../shared/audit/audit.service';
 import { SERVICE_PAYMENT_WINDOW_HOURS } from '../../../shared/constants/policy';
 import { PrismaService } from '../../../shared/db/prisma.service';
-import { runSerializable } from '../../../shared/db/serializable-transaction';
+import {
+  runSerializable,
+  writeConflict,
+} from '../../../shared/db/serializable-transaction';
 import { OPEN_DISPUTE_SELECT } from '../../../shared/disputes/open-disputes';
 import { paymentDeadline } from '../../bookings/booking-deadlines';
 import { assertNotPartyToPayment } from '../money-controls';
@@ -65,12 +68,9 @@ const PAYMENT_INCLUDE = {
   },
 } as const;
 
-function paymentChanged() {
-  return ApiErrors.conflict(
-    ErrorCode.CONFLICT,
-    'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualiza e tenta de novo.',
-  );
-}
+const paymentChanged = writeConflict(
+  'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualiza e tenta de novo.',
+);
 
 /**
  * Anula a confirmação de entrada de um pagamento dada por engano: o dinheiro

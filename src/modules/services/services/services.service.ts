@@ -17,7 +17,10 @@ import {
 import { AuditService } from '../../../shared/audit/audit.service';
 import { categoryScope } from '../../../shared/categories/category-scope';
 import { PrismaService } from '../../../shared/db/prisma.service';
-import { runSerializable } from '../../../shared/db/serializable-transaction';
+import {
+  runSerializable,
+  writeConflict,
+} from '../../../shared/db/serializable-transaction';
 import { hideFromOutsiders } from '../../../shared/moderation/hide-from-outsiders';
 import {
   changedFields,
@@ -753,10 +756,9 @@ export class ServicesService {
           data: { status: ServiceStatus.DELETED, isActive: false },
         });
       },
-      () =>
-        new BadRequestException(
-          'Entrou uma reserva enquanto removias o serviço. Actualiza e tenta de novo.',
-        ),
+      writeConflict(
+        'Entrou uma reserva enquanto removias o serviço. Actualiza e tenta de novo.',
+      ),
     );
 
     await this.audit.record({

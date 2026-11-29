@@ -20,7 +20,10 @@ import {
   SYSTEM_ACTOR_ID,
 } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
-import { runSerializable } from '../../../shared/db/serializable-transaction';
+import {
+  runSerializable,
+  writeConflict,
+} from '../../../shared/db/serializable-transaction';
 import { itemFailureOf } from '../../../shared/scheduling/job-failures';
 import { processDue } from '../../../shared/scheduling/process-due';
 import type { CancellingParty } from '../../../shared/bookings/cancelling-party';
@@ -517,7 +520,7 @@ export class ServiceBookingsService {
 
   /**
    * Corre `work` numa transacção serializável. Quem perde uma corrida com
-   * outro pedido sobre a mesma reserva recebe um 400 em vez de um erro 500.
+   * outro pedido sobre a mesma reserva recebe um 409 em vez de um erro 500.
    */
   private runSerializable<T>(
     work: (tx: Prisma.TransactionClient) => Promise<T>,
@@ -526,7 +529,7 @@ export class ServiceBookingsService {
     return runSerializable(
       this.prisma,
       work,
-      () => new BadRequestException(BOOKING_CHANGED),
+      writeConflict(BOOKING_CHANGED),
       timeoutMs,
     );
   }

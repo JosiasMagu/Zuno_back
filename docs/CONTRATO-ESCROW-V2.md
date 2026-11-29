@@ -173,9 +173,9 @@ equipamentos (secção 15). Os itens 2 e 5 continuam por fazer na app.
 
 ### Dois pedidos ao mesmo tempo
 - Quando dois pedidos mexem no mesmo pagamento ou na mesma reserva ao mesmo
-  tempo, um ganha e o outro recebe um erro com mensagem para tentar de novo:
-  409 no mark-held, no release e no refund; 400 no cancelamento, na
-  confirmação da devolução e na abertura de disputa. Antes podia sair um 500.
+  tempo, um ganha e o outro recebe um erro com mensagem para tentar de novo.
+  Antes podia sair um 500. O estado é sempre 409 com `errorCode: CONFLICT`
+  (secção 16); até 2026-11-24 vinha 400 em algumas rotas.
 - A app deve mostrar a mensagem e voltar a ler a reserva antes de repetir.
 
 ## 8. Serviços e pagamento declarado (lote 5)
@@ -688,6 +688,10 @@ Uma segunda revisão do backend procurou o que funcionava no caso feliz e falhav
 - Com `MONEY_FOUR_EYES=true`, `needsApproval` na fila de payouts passa a vir `true` também para valores pequenos, quando a entrada do dinheiro foi confirmada à mão por um admin. Esse payout só sai depois de `PATCH /payouts/:id/approve` por outro admin.
 - `PATCH /payments/:id/void-hold` (admin), com `{ reason }` de pelo menos 10 caracteres, anula uma confirmação de entrada dada por engano. Só outro admin a pode pedir, e só com o pagamento `HELD`, sem disputa aberta e sem a entrega confirmada. O pagamento volta a `PENDING` e a reserva volta a ter `expiresAt`. Para a app, é um pagamento que passa de retido a por pagar: o cliente e o proprietário recebem um aviso push, e os ecrãs que mostram «pagamento confirmado» devem voltar a ler o pagamento.
 - A reconciliação (`GET /payments/admin/reconciliation`) tem um alerta novo, `PAYOUT_FAILED`, para cada payout falhado que continua por resolver.
+
+### Erros
+- Quem perde uma corrida com outro pedido recebe sempre 409 com `errorCode: CONFLICT`, em todas as rotas. Antes, o cancelamento, a confirmação de reserva, a confirmação da devolução, a abertura de disputa, os orçamentos e a remoção de anúncios respondiam 400 nesse caso. O servidor já repete a operação três vezes antes de responder assim, por isso é raro. A app mostra a mensagem e volta a ler a reserva, como antes.
+- O campo `errorCode` só traz códigos que a API usa de facto. Além dos genéricos por estado HTTP, existem: `AUTH_INVALID_CREDENTIALS`, `AUTH_WRONG_CURRENT_PASSWORD`, `EQUIPMENT_NOT_AVAILABLE`, `BOOKING_OVERLAP`, `BOOKING_RENTAL_STARTED`, `BOOKING_TOO_MANY_UNPAID`, `PAYMENT_AMOUNT_MISMATCH`, `PAYMENT_REFERENCE_ALREADY_USED`, `PAYOUT_REFERENCE_ALREADY_USED`, `PAYMENT_COLLECTION_UNAVAILABLE`, `PAYMENT_COLLECTION_IN_PROGRESS`, `PAYOUT_TRANSFER_UNAVAILABLE`, `MONEY_CONTROL_VIOLATION`, `DISPUTE_LIMIT_REACHED`, `SERVICE_BOOKING_IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED` e `IDEMPOTENCY_KEY_MISMATCH`.
 
 ### Disputas
 - Cada pessoa abre no máximo duas disputas do mesmo tipo (pagamento ou depósito) sobre a mesma reserva, e as que retirou contam. A terceira responde 400 com `errorCode: DISPUTE_LIMIT_REACHED`.

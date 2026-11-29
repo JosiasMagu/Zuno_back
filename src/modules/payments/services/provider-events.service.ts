@@ -12,7 +12,10 @@ import { createHash, timingSafeEqual } from 'crypto';
 
 import { SYSTEM_ACTOR_ID } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
-import { runSerializable } from '../../../shared/db/serializable-transaction';
+import {
+  runSerializable,
+  writeConflict,
+} from '../../../shared/db/serializable-transaction';
 import { describeError } from '../../../shared/scheduling/process-due';
 import {
   PAYMENT_PROVIDER,
@@ -192,10 +195,7 @@ export class ProviderEventsService {
               : 'Aviso sem referência nossa.',
           });
         },
-        () =>
-          new BadRequestException(
-            'Outro pedido registou este dinheiro ao mesmo tempo.',
-          ),
+        writeConflict('Outro pedido registou este dinheiro ao mesmo tempo.'),
       );
     }
   }

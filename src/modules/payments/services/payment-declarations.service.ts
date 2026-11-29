@@ -13,12 +13,13 @@ import {
 } from '@prisma/client';
 
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto';
-import { ApiErrors } from '../../../common/exceptions/api.exception';
-import { ErrorCode } from '../../../common/exceptions/error-codes';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { PAYMENT_CONFIRMATION_WINDOW_HOURS } from '../../../shared/constants/policy';
 import { PrismaService } from '../../../shared/db/prisma.service';
-import { runSerializable } from '../../../shared/db/serializable-transaction';
+import {
+  runSerializable,
+  writeConflict,
+} from '../../../shared/db/serializable-transaction';
 import { DeclarePaymentDto } from '../dto/declare-payment.dto';
 import { PaymentPresenter } from '../presenters/payment.presenter';
 
@@ -77,11 +78,9 @@ export class PaymentDeclarationsService {
     const declared = await runSerializable(
       this.prisma,
       (tx) => this.applyDeclaration(tx, paymentId, dto),
-      () =>
-        ApiErrors.conflict(
-          ErrorCode.CONFLICT,
-          'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualiza e tenta de novo.',
-        ),
+      writeConflict(
+        'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualiza e tenta de novo.',
+      ),
     );
 
     await this.audit.record({

@@ -1,5 +1,8 @@
 import { Prisma } from '@prisma/client';
 
+import { ApiErrors } from '../../common/exceptions/api.exception';
+import { ErrorCode } from '../../common/exceptions/error-codes';
+
 import { PrismaService } from './prisma.service';
 
 /** Código com que o Prisma devolve uma transacção abortada por conflito de escrita. */
@@ -31,6 +34,14 @@ const backoffMs = (attempt: number) => attempt * 20 + Math.random() * 30;
 
 const pause = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * A resposta a quem perdeu a corrida com outro pedido e não a ganhou a
+ * repetir: 409, com a mensagem que diz o que voltar a ler. É sempre a
+ * mesma, para a app não ter de adivinhar se um conflito vem como 400 ou 409.
+ */
+export const writeConflict = (message: string) => () =>
+  ApiErrors.conflict(ErrorCode.CONFLICT, message);
 
 /**
  * Corre `work` numa transacção serializável.

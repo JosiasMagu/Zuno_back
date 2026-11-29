@@ -21,8 +21,6 @@ import {
 } from '@prisma/client';
 import * as crypto from 'crypto';
 
-import { ApiErrors } from '../../../common/exceptions/api.exception';
-import { ErrorCode } from '../../../common/exceptions/error-codes';
 import {
   AuditService,
   SYSTEM_ACTOR_ID,
@@ -40,7 +38,10 @@ import {
   noDisputeBlockingSince,
   OPEN_DISPUTE_SELECT,
 } from '../../../shared/disputes/open-disputes';
-import { runSerializable } from '../../../shared/db/serializable-transaction';
+import {
+  runSerializable,
+  writeConflict,
+} from '../../../shared/db/serializable-transaction';
 import { itemFailureOf } from '../../../shared/scheduling/job-failures';
 import { processDue } from '../../../shared/scheduling/process-due';
 import { InitiatePaymentDto } from '../dto/initiate-payment.dto';
@@ -99,12 +100,9 @@ interface ReservationPaymentAction {
 }
 
 /** Resposta a quem perdeu a corrida: outro pedido alterou o pagamento ao mesmo tempo. */
-function paymentConflict() {
-  return ApiErrors.conflict(
-    ErrorCode.CONFLICT,
-    'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualiza e tenta de novo.',
-  );
-}
+const paymentConflict = writeConflict(
+  'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualiza e tenta de novo.',
+);
 
 @Injectable()
 export class PaymentsService {

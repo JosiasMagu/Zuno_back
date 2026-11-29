@@ -16,9 +16,9 @@ import { captureUnhandled } from '../../shared/sentry/sentry';
  * mesmo shape, com um `errorCode` estável para tratamento programático.
  *
  *   {
- *     "errorCode": "EQUIPMENT_NOT_FOUND",   // <-- novo: usado pelo frontend
- *     "statusCode": 404,
- *     "message": "Equipamento não encontrado.",
+ *     "errorCode": "BOOKING_OVERLAP",
+ *     "statusCode": 400,
+ *     "message": "Já existe uma reserva para este equipamento nesse período.",
  *     "details": ...   // opcional, contexto adicional
  *     "path": "/api/v1/equipment/abc",
  *     "timestamp": "2026-05-30T19:34:12.420Z",

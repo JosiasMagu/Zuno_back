@@ -25,7 +25,10 @@ import {
   SERVICE_PAYMENT_WINDOW_HOURS,
 } from '../../../shared/constants/policy';
 import { PrismaService } from '../../../shared/db/prisma.service';
-import { runSerializable } from '../../../shared/db/serializable-transaction';
+import {
+  runSerializable,
+  writeConflict,
+} from '../../../shared/db/serializable-transaction';
 import { carriesOnWork } from '../../../shared/moderation/listing-moderation';
 import { CreateServiceQuoteDto } from '../dto/create-service-quote.dto';
 import { ServiceQuotePresenter } from '../presenters/service-quote.presenter';
@@ -73,10 +76,9 @@ const DEFAULT_QUOTE_EXPIRY_HOURS = 48;
 const HOUR_MS = 60 * 60 * 1000;
 
 /** O que recebe quem perde uma corrida com outro pedido sobre o mesmo orçamento. */
-const quoteConflict = () =>
-  new BadRequestException(
-    'O pedido ou o orçamento mudou enquanto o pedido era tratado. Actualiza e tenta de novo.',
-  );
+const quoteConflict = writeConflict(
+  'O pedido ou o orçamento mudou enquanto o pedido era tratado. Actualiza e tenta de novo.',
+);
 
 const RECEIPT_MAX_ATTEMPTS = 5;
 

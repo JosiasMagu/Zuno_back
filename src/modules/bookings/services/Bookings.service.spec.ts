@@ -522,7 +522,7 @@ describe('BookingsService', () => {
       });
     });
 
-    it('converte erro P2034 (serialization failure) em BadRequestException legível', async () => {
+    it('responde 409, e não 500, a um conflito de escrita ao criar (P2034)', async () => {
       prisma.equipment.findUnique.mockResolvedValue(makeEquipment());
 
       const p2034 = new Prisma.PrismaClientKnownRequestError(
@@ -531,11 +531,10 @@ describe('BookingsService', () => {
       );
       prisma.$transaction.mockRejectedValue(p2034);
 
-      await expect(service.create(CLIENT_ID, validDto)).rejects.toThrow(
-        new BadRequestException(
-          'Já existe uma reserva para este equipamento nesse período.',
-        ),
-      );
+      await expect(service.create(CLIENT_ID, validDto)).rejects.toMatchObject({
+        status: 409,
+        errorCode: ErrorCode.CONFLICT,
+      });
     });
 
     it('usa $transaction (não faz create fora da transacção)', async () => {
@@ -1124,7 +1123,7 @@ describe('BookingsService', () => {
       expect(hoursToPay).toBeLessThanOrEqual(24.1);
     });
 
-    it('converte erro P2034 em BadRequestException de confirmação concorrente', async () => {
+    it('responde 409 a quem perde a corrida de duas confirmações (P2034)', async () => {
       prisma.booking.findUnique.mockResolvedValue(makeBookingWithEquipment());
       prisma.user.findUnique.mockResolvedValue(
         makeUser(OWNER_ID, UserRole.PROVIDER),
@@ -1135,10 +1134,13 @@ describe('BookingsService', () => {
       );
       prisma.$transaction.mockRejectedValue(p2034);
 
-      await expect(service.confirm(OWNER_ID, BOOKING_ID)).rejects.toThrow(
-        new BadRequestException(
-          'Outra confirmação está em curso para este equipamento. Tenta novamente.',
-        ),
+      await expect(service.confirm(OWNER_ID, BOOKING_ID)).rejects.toMatchObject(
+        {
+          status: 409,
+          errorCode: ErrorCode.CONFLICT,
+          message:
+            'Outra confirmação está em curso para este equipamento. Tenta novamente.',
+        },
       );
     });
 

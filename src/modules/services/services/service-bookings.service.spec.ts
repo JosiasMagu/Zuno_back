@@ -262,13 +262,13 @@ describe('ServiceBookingsService', () => {
       },
     );
 
-    it('troca o conflito de escrita do Postgres por um 400 limpo', async () => {
+    it('troca o conflito de escrita do Postgres por um 409 limpo', async () => {
       setupStart(makeFresh());
       prisma.$transaction.mockRejectedValue(serializationFailure());
 
-      await expect(service.start(PROVIDER_ID, BOOKING_ID)).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(
+        service.start(PROVIDER_ID, BOOKING_ID),
+      ).rejects.toMatchObject({ status: 409 });
       expect(audit.record).not.toHaveBeenCalled();
     });
   });
@@ -612,13 +612,13 @@ describe('ServiceBookingsService', () => {
       expect(notifier.cancelled).toHaveBeenCalledWith(BOOKING_ID, 'PROVIDER');
     });
 
-    it('troca o conflito de escrita do Postgres por um 400 limpo', async () => {
+    it('troca o conflito de escrita do Postgres por um 409 limpo', async () => {
       setupCancel(makeFresh());
       prisma.$transaction.mockRejectedValue(serializationFailure());
 
-      await expect(service.cancel(CLIENT_ID, BOOKING_ID, {})).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(
+        service.cancel(CLIENT_ID, BOOKING_ID, {}),
+      ).rejects.toMatchObject({ status: 409 });
       expect(audit.record).not.toHaveBeenCalled();
       expect(notifier.cancelled).not.toHaveBeenCalled();
     });

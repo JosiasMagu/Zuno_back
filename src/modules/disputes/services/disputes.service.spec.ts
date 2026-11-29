@@ -545,7 +545,7 @@ describe('DisputesService', () => {
         expect(prisma.dispute.create).not.toHaveBeenCalled();
       });
 
-      it('responde 400, e não 500, a quem perde a corrida na base', async () => {
+      it('responde 409, e não 500, a quem perde a corrida na base', async () => {
         prisma.$transaction.mockRejectedValue(
           new Prisma.PrismaClientKnownRequestError('Write conflict', {
             code: 'P2034',
@@ -555,7 +555,7 @@ describe('DisputesService', () => {
 
         const error = await openError();
 
-        expect(error).toBeInstanceOf(BadRequestException);
+        expect(error).toMatchObject({ status: 409 });
         expect(error.message).toContain('mudou de estado');
       });
     });

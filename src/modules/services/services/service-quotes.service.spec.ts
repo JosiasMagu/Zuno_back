@@ -502,7 +502,7 @@ describe('ServiceQuotesService', () => {
       await expect(service.accept(CLIENT_ID, QUOTE_ID)).resolves.toBeDefined();
     });
 
-    it('troca o conflito de escrita do Postgres por um 400 limpo', async () => {
+    it('troca o conflito de escrita do Postgres por um 409 limpo', async () => {
       prisma.serviceQuote.findUnique.mockResolvedValue(makeQuote());
       prisma.$transaction.mockRejectedValue(
         new Prisma.PrismaClientKnownRequestError('conflito', {
@@ -511,9 +511,9 @@ describe('ServiceQuotesService', () => {
         }),
       );
 
-      await expect(service.accept(CLIENT_ID, QUOTE_ID)).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(service.accept(CLIENT_ID, QUOTE_ID)).rejects.toMatchObject({
+        status: 409,
+      });
       expect(audit.record).not.toHaveBeenCalled();
     });
 

@@ -28,7 +28,10 @@ import {
 } from '../../../shared/audit/audit.service';
 import { roundMoney } from '../../../shared/constants/policy';
 import { PrismaService } from '../../../shared/db/prisma.service';
-import { runSerializable } from '../../../shared/db/serializable-transaction';
+import {
+  runSerializable,
+  writeConflict,
+} from '../../../shared/db/serializable-transaction';
 import { OPEN_DISPUTE_SELECT } from '../../../shared/disputes/open-disputes';
 import { MetricsService } from '../../../shared/metrics/metrics.service';
 import {
@@ -76,12 +79,9 @@ export interface PaymentInstructions {
   receiver: { number: string | null; name: string | null } | null;
 }
 
-function paymentConflict() {
-  return ApiErrors.conflict(
-    ErrorCode.CONFLICT,
-    'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualiza e tenta de novo.',
-  );
-}
+const paymentConflict = writeConflict(
+  'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualiza e tenta de novo.',
+);
 
 function referenceAlreadyUsed() {
   return ApiErrors.conflict(

@@ -17,7 +17,10 @@ import {
 import { AuditService } from '../../../shared/audit/audit.service';
 import { categoryScope } from '../../../shared/categories/category-scope';
 import { PrismaService } from '../../../shared/db/prisma.service';
-import { runSerializable } from '../../../shared/db/serializable-transaction';
+import {
+  runSerializable,
+  writeConflict,
+} from '../../../shared/db/serializable-transaction';
 import { MetricsService } from '../../../shared/metrics/metrics.service';
 import { hideFromOutsiders } from '../../../shared/moderation/hide-from-outsiders';
 import {
@@ -881,10 +884,9 @@ export class EquipmentService {
           data: { status: EquipmentStatus.DELETED, isAvailable: false },
         });
       },
-      () =>
-        new BadRequestException(
-          'Entrou uma reserva enquanto removias o equipamento. Actualiza e tenta de novo.',
-        ),
+      writeConflict(
+        'Entrou uma reserva enquanto removias o equipamento. Actualiza e tenta de novo.',
+      ),
     );
 
     await this.audit.record({
@@ -1205,10 +1207,9 @@ export class EquipmentService {
           include: LISTING_INCLUDE,
         });
       },
-      () =>
-        new BadRequestException(
-          'Entrou uma reserva enquanto alteravas a quantidade. Actualiza e tenta de novo.',
-        ),
+      writeConflict(
+        'Entrou uma reserva enquanto alteravas a quantidade. Actualiza e tenta de novo.',
+      ),
     );
   }
 

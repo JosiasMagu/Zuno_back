@@ -35,7 +35,10 @@ import {
   roundMoney,
 } from '../../../shared/constants/policy';
 import { PrismaService } from '../../../shared/db/prisma.service';
-import { runSerializable } from '../../../shared/db/serializable-transaction';
+import {
+  runSerializable,
+  writeConflict,
+} from '../../../shared/db/serializable-transaction';
 import {
   isOpenDispute,
   OPEN_DISPUTE_SELECT,
@@ -146,12 +149,9 @@ interface PartialResolution {
 const RESOLUTION_TIMEOUT_MS = 8000;
 
 /** Resposta a quem perdeu a corrida numa resolução: outro pedido chegou primeiro. */
-function resolutionConflict() {
-  return ApiErrors.conflict(
-    ErrorCode.CONFLICT,
-    'Outro pedido mexeu nesta disputa ou no pagamento dela ao mesmo tempo. Actualiza e tenta de novo.',
-  );
-}
+const resolutionConflict = writeConflict(
+  'Outro pedido mexeu nesta disputa ou no pagamento dela ao mesmo tempo. Actualiza e tenta de novo.',
+);
 
 /** Estados em que a disputa espera pela resposta da outra parte. */
 const AWAITING_RESPONSE: DisputeStatus[] = [
@@ -178,11 +178,9 @@ const DISPUTE_LIMIT_REACHED =
 const RESPONSE_CLOSED = 'Esta disputa já não aceita resposta.';
 
 /** Resposta a quem perdeu a corrida: a reserva mudou enquanto a disputa era aberta. */
-function openingConflict() {
-  return new BadRequestException(
-    'A reserva mudou de estado enquanto abrias a disputa. Actualiza e tenta de novo.',
-  );
-}
+const openingConflict = writeConflict(
+  'A reserva mudou de estado enquanto abrias a disputa. Actualiza e tenta de novo.',
+);
 
 @Injectable()
 export class DisputesService {

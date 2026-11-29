@@ -23,7 +23,10 @@ import {
 } from '../../../shared/audit/audit.service';
 import { roundMoney } from '../../../shared/constants/policy';
 import { PrismaService } from '../../../shared/db/prisma.service';
-import { runSerializable } from '../../../shared/db/serializable-transaction';
+import {
+  runSerializable,
+  writeConflict,
+} from '../../../shared/db/serializable-transaction';
 import {
   callProvider,
   newProviderReference,
@@ -56,12 +59,9 @@ export interface UnallocatedFromStatement {
 
 const NOT_FOUND = 'Registo de dinheiro por atribuir não encontrado.';
 
-function conflict() {
-  return ApiErrors.conflict(
-    ErrorCode.CONFLICT,
-    'Outro pedido mexeu neste dinheiro ao mesmo tempo. Actualiza e tenta de novo.',
-  );
-}
+const conflict = writeConflict(
+  'Outro pedido mexeu neste dinheiro ao mesmo tempo. Actualiza e tenta de novo.',
+);
 
 /**
  * Dinheiro que entrou na conta da plataforma e não fecha nenhum pagamento: o

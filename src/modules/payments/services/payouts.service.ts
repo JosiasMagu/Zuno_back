@@ -19,7 +19,10 @@ import { ApiErrors } from '../../../common/exceptions/api.exception';
 import { ErrorCode } from '../../../common/exceptions/error-codes';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
-import { runSerializable } from '../../../shared/db/serializable-transaction';
+import {
+  runSerializable,
+  writeConflict,
+} from '../../../shared/db/serializable-transaction';
 import { roundMoney } from '../../../shared/constants/policy';
 import { ExecutePayoutDto } from '../dto/execute-payout.dto';
 import { FailPayoutDto } from '../dto/fail-payout.dto';
@@ -64,12 +67,9 @@ const RETURNS_TO_PAYER: ReadonlySet<PayoutKind> = new Set([
 ]);
 
 /** Resposta a quem perdeu a corrida: outro pedido mexeu no mesmo payout. */
-function payoutConflict() {
-  return ApiErrors.conflict(
-    ErrorCode.CONFLICT,
-    'Outro pedido mexeu neste payout ao mesmo tempo. Actualiza e tenta de novo.',
-  );
-}
+const payoutConflict = writeConflict(
+  'Outro pedido mexeu neste payout ao mesmo tempo. Actualiza e tenta de novo.',
+);
 
 function referenceAlreadyUsed() {
   return ApiErrors.conflict(
