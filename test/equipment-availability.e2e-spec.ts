@@ -13,18 +13,11 @@ import {
   releasePayment,
   resetBookingFlow,
 } from './helpers/booking-flow';
+import { noonInDays } from './helpers/dates';
 import { disconnectTestPrisma, getTestPrisma } from './helpers/db';
 import { expectMoneyReconciles } from './helpers/reconciliation';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Meio-dia de um dia daqui a `days` dias, para não depender do fuso. */
-function noonInDays(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  date.setHours(12, 0, 0, 0);
-  return date.toISOString();
-}
 
 describe('Equipment availability E2E', () => {
   let app: INestApplication;

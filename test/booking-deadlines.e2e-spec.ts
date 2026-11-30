@@ -21,6 +21,7 @@ import {
   releasePayment,
   resetBookingFlow,
 } from './helpers/booking-flow';
+import { noonInDays } from './helpers/dates';
 import { disconnectTestPrisma, getTestPrisma } from './helpers/db';
 import { expectMoneyReconciles } from './helpers/reconciliation';
 
@@ -30,14 +31,6 @@ const STARTS_IN_DAYS = 5;
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * HOUR_MS);
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
-
-/** Meio-dia de um dia daqui a `days` dias, para não depender do fuso. */
-function noonInDays(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  date.setHours(12, 0, 0, 0);
-  return date.toISOString();
-}
 
 // Os jobs estão desligados em NODE_ENV=test. Os testes chamam directamente o
 // método que o scheduler chamaria.

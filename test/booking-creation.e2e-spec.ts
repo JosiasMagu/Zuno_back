@@ -13,16 +13,9 @@ import {
   openPaymentDispute,
   resetBookingFlow,
 } from './helpers/booking-flow';
+import { noonInDays } from './helpers/dates';
 import { disconnectTestPrisma, getTestPrisma } from './helpers/db';
 import { expectMoneyReconciles } from './helpers/reconciliation';
-
-/** Meio-dia de um dia daqui a `days` dias, para não depender do fuso. */
-function noonInDays(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  date.setHours(12, 0, 0, 0);
-  return date.toISOString();
-}
 
 describe('Booking creation E2E', () => {
   let app: INestApplication;
