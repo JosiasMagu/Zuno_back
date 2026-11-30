@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 
+import { VerificationsService } from '../src/modules/verifications/services/verifications.service';
 import { CloudinaryService } from '../src/shared/cloudinary/cloudinary.service';
 import { createTestApp } from './helpers/app';
 import { authHeader } from './helpers/auth';
@@ -9,6 +10,7 @@ import { disconnectTestPrisma, getTestPrisma } from './helpers/db';
 
 const PHOTO = Buffer.from('uma foto qualquer');
 const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
 
 describe('Account media E2E', () => {
   let app: INestApplication;
@@ -34,6 +36,10 @@ describe('Account media E2E', () => {
       `https://assinado.e2e/${publicId}?expira=${expiresAt.getTime()}`,
     deletePrivateImages: (publicIds: string[]) => {
       deleted.push(...publicIds);
+      return Promise.resolve();
+    },
+    destroyPrivateImage: (publicId: string) => {
+      deleted.push(publicId);
       return Promise.resolve();
     },
   };
@@ -219,6 +225,77 @@ describe('Account media E2E', () => {
 
       expect(response.status).toBe(400);
       expect(await prisma().userVerification.count()).toBe(0);
+    });
+
+    it('refuses an identifier that was never uploaded', async () => {
+      const response = await client().post('/users/me/verification', {
+        documentType: 'PASSAPORTE',
+        documentFrontId: `zuno/kyc/${actors.client.userId}/inventado`,
+        selfieId: await uploadDocument(),
+      });
+
+      expect(response.status).toBe(400);
+      expect(await prisma().userVerification.count()).toBe(0);
+    });
+
+    describe('photos that were uploaded and never submitted', () => {
+      // O job está desligado em NODE_ENV=test: chama-se o serviço, com a hora
+      // a que o job correria.
+      const purge = (now = new Date()) =>
+        app.get(VerificationsService).purgeAbandonedUploads(now);
+      const aDayLater = () => new Date(Date.now() + 25 * HOUR_MS);
+
+      it('are deleted from storage a day later, and the deletion is recorded', async () => {
+        const abandoned = await uploadDocument();
+
+        expect(await purge(aDayLater())).toBe(1);
+
+        expect(deleted).toEqual([abandoned]);
+        expect(await prisma().identityDocumentUpload.count()).toBe(0);
+        expect(
+          await prisma().auditLog.findMany({
+            where: {
+              action: 'USER_KYC_UPLOAD_PURGED',
+              targetId: actors.client.userId,
+            },
+            select: { actorId: true, metadata: true },
+          }),
+        ).toEqual([{ actorId: 'system', metadata: { documentId: abandoned } }]);
+      });
+
+      it('can no longer be submitted after that', async () => {
+        const abandoned = await uploadDocument();
+        await purge(aDayLater());
+
+        const response = await client().post('/users/me/verification', {
+          documentType: 'PASSAPORTE',
+          documentFrontId: abandoned,
+          selfieId: await uploadDocument(),
+        });
+
+        expect(response.status).toBe(400);
+      });
+
+      it('are kept while the day has not passed', async () => {
+        await uploadDocument();
+
+        expect(await purge()).toBe(0);
+        expect(deleted).toEqual([]);
+      });
+
+      it('do not take the documents of a submission with them', async () => {
+        const { verificationId, documents } = await submitVerification();
+        const abandoned = await uploadDocument(provider);
+
+        expect(await purge(aDayLater())).toBe(1);
+
+        expect(deleted).toEqual([abandoned]);
+        expect(
+          await prisma().userVerification.findUniqueOrThrow({
+            where: { id: verificationId },
+          }),
+        ).toMatchObject(documents);
+      });
     });
 
     it('refuses more uploads while the submission is under review', async () => {

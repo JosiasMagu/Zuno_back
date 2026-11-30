@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import {
+  AuditAction,
   CategoryKind,
   Prisma,
   ServicePricingType,
@@ -95,6 +96,7 @@ describe('ServicesService', () => {
   let service: ServicesService;
   let prisma: ReturnType<typeof makePrisma>;
   const verifications = { isVerified: jest.fn() };
+  const audit = { record: jest.fn() };
 
   beforeEach(async () => {
     prisma = makePrisma();
@@ -103,7 +105,7 @@ describe('ServicesService', () => {
       providers: [
         ServicesService,
         { provide: PrismaService, useValue: prisma },
-        { provide: AuditService, useValue: { record: jest.fn() } },
+        { provide: AuditService, useValue: audit },
         {
           provide: PushService,
           useValue: { send: jest.fn().mockResolvedValue(undefined) },
@@ -505,6 +507,33 @@ describe('ServicesService', () => {
 
       const result = await service.toggleAvailability(PROVIDER_ID, SERVICE_ID);
       expect(result.message).toContain('indisponível');
+    });
+
+    it('deixa a pausa em auditoria, com quem a fez e o estado antes e depois', async () => {
+      prisma.service.findUnique.mockResolvedValue({
+        id: SERVICE_ID,
+        providerId: PROVIDER_ID,
+        status: ServiceStatus.ACTIVE,
+        isActive: true,
+      });
+      prisma.user.findUnique.mockResolvedValue(makeProvider());
+      const paused = makeService({ isActive: false });
+      prisma.service.update.mockResolvedValue(paused);
+
+      await service.toggleAvailability(PROVIDER_ID, SERVICE_ID);
+
+      expect(audit.record).toHaveBeenCalledWith({
+        action: AuditAction.SERVICE_AVAILABILITY_TOGGLED,
+        actorId: PROVIDER_ID,
+        targetType: 'Service',
+        targetId: SERVICE_ID,
+        metadata: {
+          actorRole: UserRole.PROVIDER,
+          from: true,
+          to: false,
+          title: paused.title,
+        },
+      });
     });
 
     it('rejeita user que não é dono nem admin', async () => {

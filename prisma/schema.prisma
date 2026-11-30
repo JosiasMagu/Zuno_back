@@ -55,6 +55,7 @@ model User {
   providerServiceBookings ServiceBooking[]   @relation("ProviderServiceBookings")
   receivedPayouts         Payout[]           @relation("PayoutRecipient")
   strikes                 ProviderStrike[]
+  identityUploads         IdentityDocumentUpload[]
 
   @@index([role])
   @@index([isActive])
@@ -794,6 +795,21 @@ model UserVerification {
   @@index([status])
   @@index([submittedAt])
 }
+
+/// Foto de identidade carregada e ainda não submetida. Na submissão passa
+/// para a verificação; a que ficar por usar é apagada pelo job de limpeza.
+model IdentityDocumentUpload {
+  /// O identificador da imagem no armazenamento privado.
+  id        String   @id
+  userId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // ENUMS
 // ─────────────────────────────────────────────────────────────────────────────
@@ -995,6 +1011,7 @@ enum AuditAction {
   USER_KYC_APPROVED
   USER_KYC_REJECTED
   USER_KYC_DOCUMENTS_VIEWED
+  USER_KYC_UPLOAD_PURGED
   CATEGORY_CREATED
   CATEGORY_UPDATED
   CATEGORY_DEACTIVATED
@@ -1003,6 +1020,7 @@ enum AuditAction {
   SERVICE_REJECTED
   SERVICE_REMOVED
   SERVICE_SENT_TO_REVIEW
+  SERVICE_AVAILABILITY_TOGGLED
   AUTH_REFRESH_TOKEN_REUSED
   AUTH_LOGIN_SUCCEEDED
   AUTH_LOGIN_FAILED

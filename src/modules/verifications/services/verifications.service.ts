@@ -5,10 +5,18 @@ import {
 } from '@nestjs/common';
 import { AuditAction, VerificationStatus } from '@prisma/client';
 
-import { AuditService } from '../../../shared/audit/audit.service';
+import {
+  AuditService,
+  SYSTEM_ACTOR_ID,
+} from '../../../shared/audit/audit.service';
 import { CloudinaryService } from '../../../shared/cloudinary/cloudinary.service';
-import { IDENTITY_DOCUMENT_LINK_MINUTES } from '../../../shared/constants/policy';
+import {
+  IDENTITY_DOCUMENT_LINK_MINUTES,
+  IDENTITY_UPLOAD_KEEP_HOURS,
+} from '../../../shared/constants/policy';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import { itemFailureOf } from '../../../shared/scheduling/job-failures';
+import { processDue } from '../../../shared/scheduling/process-due';
 import { SubmitVerificationDto } from '../dto/submit-verification.dto';
 import {
   identityDocumentsFolder,
@@ -31,6 +39,16 @@ const idsOf = (documents: DocumentIds): string[] =>
     documents.selfieId,
   ].filter((id): id is string => id !== null);
 
+const UPLOAD_FIRST =
+  'Carrega primeiro cada foto em /users/me/verification/documents e envia os identificadores que recebeste.';
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Quantas fotos por submeter o job de limpeza trata de cada vez. */
+const PURGE_BATCH = 100;
+
+export const PURGE_UPLOADS_JOB = 'kyc-purge-abandoned-uploads';
+
 @Injectable()
 export class VerificationsService {
   constructor(
@@ -51,6 +69,16 @@ export class VerificationsService {
       identityDocumentsFolder(userId),
     );
 
+    try {
+      await this.prisma.identityDocumentUpload.create({
+        data: { id: publicId, userId },
+      });
+    } catch (error) {
+      // Sem registo, a foto ficava no armazenamento sem ninguém saber dela.
+      await this.cloudinary.deletePrivateImages([publicId]);
+      throw error;
+    }
+
     return {
       message: 'Documento carregado com sucesso.',
       data: { documentId: publicId },
@@ -64,24 +92,40 @@ export class VerificationsService {
   async submit(userId: string, dto: SubmitVerificationDto) {
     const existing = await this.findSubmittable(userId);
     const documents = this.ownDocuments(userId, dto);
+    const submitted = idsOf(documents);
+    const previous = existing ? idsOf(existing) : [];
+    // Numa resubmissão podem repetir-se fotos da submissão rejeitada.
+    const fresh = submitted.filter((id) => !previous.includes(id));
 
-    const v = existing
-      ? // Resubmissão após rejeição: actualiza e volta a PENDING
-        await this.prisma.userVerification.update({
-          where: { userId },
-          data: {
-            status: VerificationStatus.PENDING,
-            documentType: dto.documentType,
-            ...documents,
-            submittedAt: new Date(),
-            reviewedAt: null,
-            reviewedBy: null,
-            rejectionReason: null,
-          },
-        })
-      : await this.prisma.userVerification.create({
-          data: { userId, documentType: dto.documentType, ...documents },
-        });
+    const v = await this.prisma.$transaction(async (tx) => {
+      // Cada foto nova sai da lista das carregadas e passa para a
+      // verificação. Uma que não esteja lá nunca foi carregada, já foi usada
+      // ou foi apagada por ter passado o prazo.
+      const claimed = await tx.identityDocumentUpload.deleteMany({
+        where: { id: { in: fresh }, userId },
+      });
+      if (claimed.count !== fresh.length) {
+        throw new BadRequestException(UPLOAD_FIRST);
+      }
+
+      return existing
+        ? // Resubmissão após rejeição: actualiza e volta a PENDING
+          tx.userVerification.update({
+            where: { userId },
+            data: {
+              status: VerificationStatus.PENDING,
+              documentType: dto.documentType,
+              ...documents,
+              submittedAt: new Date(),
+              reviewedAt: null,
+              reviewedBy: null,
+              rejectionReason: null,
+            },
+          })
+        : tx.userVerification.create({
+            data: { userId, documentType: dto.documentType, ...documents },
+          });
+    });
 
     await this.audit.record({
       action: AuditAction.USER_KYC_SUBMITTED,
@@ -95,10 +139,9 @@ export class VerificationsService {
     });
 
     if (existing) {
-      // Os documentos da submissão rejeitada deixaram de ter uso.
-      const kept = idsOf(documents);
+      // Os documentos da submissão rejeitada que não se repetem deixaram de ter uso.
       await this.cloudinary.deletePrivateImages(
-        idsOf(existing).filter((id) => !kept.includes(id)),
+        previous.filter((id) => !submitted.includes(id)),
       );
     }
 
@@ -277,6 +320,58 @@ export class VerificationsService {
   }
 
   /**
+   * Apaga do armazenamento as fotos carregadas há mais de
+   * IDENTITY_UPLOAD_KEEP_HOURS que nunca entraram numa submissão. Devolve
+   * quantas apagou.
+   */
+  async purgeAbandonedUploads(now = new Date()): Promise<number> {
+    const cutoff = new Date(
+      now.getTime() - IDENTITY_UPLOAD_KEEP_HOURS * HOUR_MS,
+    );
+
+    let purged = 0;
+
+    await processDue({
+      fetchBatch: (seenIds) =>
+        this.prisma.identityDocumentUpload.findMany({
+          where: { createdAt: { lt: cutoff }, id: { notIn: seenIds } },
+          orderBy: { createdAt: 'asc' },
+          take: PURGE_BATCH,
+        }),
+      handle: async (upload) => {
+        // Primeiro sai da lista: se a conta a submeter neste instante, uma
+        // das duas operações fica sem ela e a foto não é apagada em uso.
+        const claimed = await this.prisma.identityDocumentUpload.deleteMany({
+          where: { id: upload.id },
+        });
+        if (claimed.count === 0) {
+          return;
+        }
+
+        try {
+          await this.cloudinary.destroyPrivateImage(upload.id);
+        } catch (error) {
+          // Volta à lista, para a próxima execução tentar de novo.
+          await this.prisma.identityDocumentUpload.create({ data: upload });
+          throw error;
+        }
+
+        purged += 1;
+        await this.audit.record({
+          action: AuditAction.USER_KYC_UPLOAD_PURGED,
+          actorId: SYSTEM_ACTOR_ID,
+          targetType: 'User',
+          targetId: upload.userId,
+          metadata: { documentId: upload.id },
+        });
+      },
+      onFailure: itemFailureOf(PURGE_UPLOADS_JOB),
+    });
+
+    return purged;
+  }
+
+  /**
    * A verificação que a conta já tem, se ainda puder submeter. Quem está
    * verificado ou em revisão não submete nem carrega mais documentos.
    */
@@ -312,9 +407,7 @@ export class VerificationsService {
     const ids = idsOf(documents);
 
     if (ids.some((id) => !isOwnIdentityDocument(id, userId))) {
-      throw new BadRequestException(
-        'Carrega primeiro cada foto em /users/me/verification/documents e envia os identificadores que recebeste.',
-      );
+      throw new BadRequestException(UPLOAD_FIRST);
     }
     if (new Set(ids).size !== ids.length) {
       throw new BadRequestException(

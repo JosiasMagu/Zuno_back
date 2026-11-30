@@ -679,6 +679,27 @@ describe('Catalog and moderation E2E', () => {
       await publicGet(`/services/${serviceId}`).expect(404);
     });
 
+    it('records who paused the service and who opened it again', async () => {
+      const { serviceId } = await createQuotedService();
+      const toggle = () =>
+        provider().patch(`/services/${serviceId}/toggle-availability`);
+
+      await toggle().expect(200);
+      await toggle().expect(200);
+
+      const audits = await auditsOf(serviceId);
+      for (const [from, to] of [
+        [true, false],
+        [false, true],
+      ]) {
+        expect(audits).toContainEqual({
+          action: 'SERVICE_AVAILABILITY_TOGGLED',
+          actorId: actors.provider.userId,
+          metadata: expect.objectContaining({ from, to }) as object,
+        });
+      }
+    });
+
     // A app abre o serviço do próprio provider pelo detalhe público.
     it('answers the public detail of a listing under review to its provider, and 404 to everyone else', async () => {
       const { serviceId } = await createQuotedService();

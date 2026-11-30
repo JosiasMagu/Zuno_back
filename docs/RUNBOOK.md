@@ -609,8 +609,8 @@ curl -s "$HOST/metrics" -H "Authorization: Bearer $METRICS_TOKEN"
 Valores de `job`: `bookings-expire-unpaid`, `auto-release`,
 `deposit-auto-return`, `disputes-response-window`, `provider-operations-poll`,
 `provider-events`, `payout-dispatch`, `payment-auto-release-reminders`,
-`money-reconciliation`, `services-expire-unpaid`, `services-expire-stale` e
-`idempotency-purge`.
+`money-reconciliation`, `services-expire-unpaid`, `services-expire-stale`,
+`idempotency-purge` e `kyc-purge-abandoned-uploads`.
 
 Alertas uteis: taxa de `status=~"5.."`, subida de `status="401"` ou
 `status="429"` em `/api/v1/auth/login` (forca bruta),
@@ -743,6 +743,10 @@ A aprovacao nao desfaz uma suspensao por strikes: o anuncio fica aprovado e
 pausado ate a suspensao acabar. Suspender uma conta
 (`PATCH /users/:id/suspend`) tira os anuncios dela do catalogo sem lhes mexer,
 e a reactivacao devolve-os.
+
+Pausar e reabrir um anuncio fica em auditoria, com quem o fez e o estado
+antes e depois: `EQUIPMENT_AVAILABILITY_TOGGLED` e
+`SERVICE_AVAILABILITY_TOGGLED`.
 
 ```sql
 -- O que voltou a revisao nas ultimas 24h, com os campos que mudaram
@@ -948,3 +952,33 @@ ORDER BY 1;
 
 As operacoes e o dinheiro por atribuir nao se apagam (trigger na migracao
 `payment_provider_ready`), como os pagamentos e os payouts.
+
+## 23. Documentos de identidade
+
+As fotos de identidade ficam no armazenamento privado, na pasta
+`zuno/kyc/<userId>`. Cada foto carregada fica registada em
+`IdentityDocumentUpload` ate entrar numa submissao. Nessa altura sai da tabela
+e o identificador passa para `UserVerification`.
+
+O job `kyc-purge-abandoned-uploads` corre de hora a hora e apaga do
+armazenamento as fotos carregadas ha mais de 24 horas que ninguem submeteu
+(`IDENTITY_UPLOAD_KEEP_HOURS`). Cada foto apagada fica em auditoria como
+`USER_KYC_UPLOAD_PURGED`, com `actorId = 'system'`, a conta em `targetId` e o
+identificador da foto em `metadata.documentId`. Se o armazenamento falhar, a
+foto volta a tabela e o job tenta outra vez na hora seguinte.
+
+Em `NODE_ENV=test` o job nao corre.
+
+```sql
+-- Fotos por submeter que ja passaram o prazo (o job ainda nao passou, ou falhou)
+SELECT id, "userId", "createdAt"
+FROM "IdentityDocumentUpload"
+WHERE "createdAt" < now() - interval '24 hours'
+ORDER BY "createdAt";
+
+-- O que o job apagou a uma conta
+SELECT "createdAt", metadata->>'documentId' AS foto
+FROM "AuditLog"
+WHERE action = 'USER_KYC_UPLOAD_PURGED' AND "targetId" = '<userId>'
+ORDER BY "createdAt" DESC;
+```

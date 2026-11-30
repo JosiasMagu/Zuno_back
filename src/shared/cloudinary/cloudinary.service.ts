@@ -119,6 +119,23 @@ export class CloudinaryService {
     );
   }
 
+  /**
+   * Apaga uma imagem privada e falha se não conseguir, para quem chama poder
+   * tentar outra vez. Uma imagem que já lá não está conta como apagada.
+   */
+  async destroyPrivateImage(publicId: string): Promise<void> {
+    const { result } = (await cloudinary.uploader.destroy(publicId, {
+      type: 'authenticated',
+      invalidate: true,
+    })) as { result?: string };
+
+    if (result !== 'ok' && result !== 'not found') {
+      throw new Error(
+        `O armazenamento respondeu "${result}" ao apagar ${publicId}.`,
+      );
+    }
+  }
+
   async deletePhoto(publicId: string): Promise<void> {
     await this.destroy(publicId);
   }

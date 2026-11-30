@@ -81,6 +81,12 @@ export const DISPUTES_PER_OPENER = 2;
  */
 export const IDENTITY_DOCUMENT_LINK_MINUTES = 10;
 
+/**
+ * Horas que uma foto de identidade carregada espera pela submissão. Passado
+ * o prazo é apagada: é um documento pessoal que ninguém chegou a entregar.
+ */
+export const IDENTITY_UPLOAD_KEEP_HOURS = 24;
+
 /** Strikes de provider que resultam em suspensão de listagens. */
 export const PROVIDER_STRIKE_LIMIT = 3;
 

@@ -550,6 +550,19 @@ export class ServicesService {
       include: LISTING_INCLUDE,
     });
 
+    await this.audit.record({
+      action: AuditAction.SERVICE_AVAILABILITY_TOGGLED,
+      actorId: userId,
+      targetType: 'Service',
+      targetId: serviceId,
+      metadata: {
+        actorRole,
+        from: service.isActive,
+        to: updated.isActive,
+        title: updated.title,
+      },
+    });
+
     return {
       message: updated.isActive
         ? 'Serviço marcado como disponível.'
