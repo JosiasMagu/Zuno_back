@@ -24,6 +24,9 @@ import { CurrentUser } from '../decorators/current-user.decorator';
 import type { CurrentAuthUser } from '../decorators/current-user.decorator';
 import { RequestOrigin } from '../decorators/session-origin.decorator';
 import type { SessionOrigin } from '../services/sessions.service';
+import { ApiMessage, ApiPlain } from '../../../shared/openapi/api-envelope';
+import { AccountProfile } from '../../users/responses/user.response';
+import { AuthSession, AuthTokens } from '../responses/auth.response';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -34,7 +37,7 @@ export class AuthController {
   @Throttle({ global: { ttl: 60_000, limit: 5 } })
   @ApiOperation({ summary: 'Registrar novo utilizador' })
   @ApiBody({ type: RegisterDto })
-  @ApiResponse({
+  @ApiPlain(AuthSession, {
     status: 201,
     description: 'Utilizador registrado com sucesso.',
   })
@@ -47,7 +50,10 @@ export class AuthController {
   @Throttle({ global: { ttl: 60_000, limit: 10 } })
   @ApiOperation({ summary: 'Autenticar utilizador' })
   @ApiBody({ type: LoginDto })
-  @ApiResponse({ status: 201, description: 'Login realizado com sucesso.' })
+  @ApiPlain(AuthSession, {
+    status: 201,
+    description: 'Login realizado com sucesso.',
+  })
   @ApiResponse({ status: 401, description: 'Credenciais inválidas.' })
   login(@Body() dto: LoginDto, @RequestOrigin() origin: SessionOrigin) {
     return this.authService.login(dto, origin);
@@ -65,7 +71,10 @@ export class AuthController {
       'Devolve um par novo e invalida o refresh token apresentado. Um refresh token usado duas vezes termina a sessão.',
   })
   @ApiBody({ type: RefreshTokenDto })
-  @ApiResponse({ status: 201, description: 'Token renovado com sucesso.' })
+  @ApiPlain(AuthTokens, {
+    status: 201,
+    description: 'Token renovado com sucesso.',
+  })
   @ApiResponse({ status: 401, description: 'Refresh token inválido.' })
   refresh(@Body() dto: RefreshTokenDto) {
     return this.authService.refreshToken(dto.refreshToken);
@@ -75,7 +84,7 @@ export class AuthController {
   @Throttle({ global: { ttl: 60_000, limit: 10 } })
   @ApiOperation({ summary: 'Encerrar sessão do utilizador' })
   @ApiBody({ type: RefreshTokenDto })
-  @ApiResponse({ status: 201, description: 'Logout realizado com sucesso.' })
+  @ApiMessage({ status: 201, description: 'Logout realizado com sucesso.' })
   logout(@Body() dto: RefreshTokenDto) {
     return this.authService.logout(dto.refreshToken);
   }
@@ -84,7 +93,7 @@ export class AuthController {
   @Throttle({ global: { ttl: 60_000, limit: 3 } })
   @ApiOperation({ summary: 'Pedir codigo de verificacao por telefone' })
   @ApiBody({ type: RequestPhoneVerificationDto })
-  @ApiResponse({ status: 201, description: 'Pedido aceite.' })
+  @ApiMessage({ status: 201, description: 'Pedido aceite.' })
   requestPhoneVerification(@Body() dto: RequestPhoneVerificationDto) {
     return this.authService.requestPhoneVerification(dto);
   }
@@ -93,7 +102,7 @@ export class AuthController {
   @Throttle({ global: { ttl: 60_000, limit: 5 } })
   @ApiOperation({ summary: 'Confirmar codigo de verificacao por telefone' })
   @ApiBody({ type: ConfirmPhoneVerificationDto })
-  @ApiResponse({ status: 201, description: 'Conta verificada.' })
+  @ApiMessage({ status: 201, description: 'Conta verificada.' })
   @ApiResponse({ status: 400, description: 'Código inválido ou expirado.' })
   @ApiResponse({ status: 429, description: 'Demasiados códigos errados.' })
   confirmPhoneVerification(@Body() dto: ConfirmPhoneVerificationDto) {
@@ -108,7 +117,7 @@ export class AuthController {
       'Resposta genérica para evitar enumeração de utilizadores. O código só é enviado se a conta existir, e no máximo um por minuto e cinco por hora.',
   })
   @ApiBody({ type: ForgotPasswordDto })
-  @ApiResponse({ status: 201, description: 'Pedido aceite.' })
+  @ApiMessage({ status: 201, description: 'Pedido aceite.' })
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto);
   }
@@ -117,7 +126,7 @@ export class AuthController {
   @Throttle({ global: { ttl: 60_000, limit: 5 } })
   @ApiOperation({ summary: 'Concluir redefinicao de password com codigo' })
   @ApiBody({ type: ResetPasswordDto })
-  @ApiResponse({ status: 201, description: 'Password redefinida com sucesso.' })
+  @ApiMessage({ status: 201, description: 'Password redefinida com sucesso.' })
   @ApiResponse({ status: 400, description: 'Código inválido ou expirado.' })
   @ApiResponse({ status: 429, description: 'Demasiados códigos errados.' })
   resetPassword(
@@ -133,7 +142,7 @@ export class AuthController {
   @Throttle({ global: { ttl: 60_000, limit: 5 } })
   @ApiOperation({ summary: 'Alterar password (requer password actual)' })
   @ApiBody({ type: ChangePasswordDto })
-  @ApiResponse({ status: 201, description: 'Password alterada com sucesso.' })
+  @ApiMessage({ status: 201, description: 'Password alterada com sucesso.' })
   @ApiResponse({ status: 400, description: 'Password actual incorrecta.' })
   @ApiResponse({
     status: 429,
@@ -150,8 +159,7 @@ export class AuthController {
   @Get('me')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Obter dados do utilizador autenticado' })
-  @ApiResponse({
-    status: 200,
+  @ApiPlain(AccountProfile, {
     description: 'Dados do utilizador retornados com sucesso.',
   })
   @ApiResponse({ status: 401, description: 'Não autenticado.' })

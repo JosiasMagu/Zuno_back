@@ -27,6 +27,15 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { UploadServicePhotoDto } from '../dto/upload-service-photo.dto';
 import { UploadServicePhotosBatchDto } from '../dto/upload-service-photos-batch.dto';
 import { ServicePhotosService } from '../services/service-photos.service';
+import {
+  ApiData,
+  ApiDataList,
+  ApiMessage,
+} from '../../../shared/openapi/api-envelope';
+import {
+  PrimaryPhoto,
+  UploadedPhoto,
+} from '../../../shared/moderation/listing.response';
 
 @ApiTags('Service Photos')
 @Controller('service-photos')
@@ -59,7 +68,10 @@ export class ServicePhotosController {
       required: ['photo', 'serviceId'],
     },
   })
-  @ApiResponse({ status: 201, description: 'Foto adicionada com sucesso.' })
+  @ApiData(UploadedPhoto, {
+    status: 201,
+    description: 'Foto adicionada com sucesso.',
+  })
   @ApiResponse({
     status: 400,
     description: 'Ficheiro inválido ou limite atingido.',
@@ -99,7 +111,10 @@ export class ServicePhotosController {
       required: ['photos', 'serviceId'],
     },
   })
-  @ApiResponse({ status: 201, description: 'Fotos adicionadas com sucesso.' })
+  @ApiDataList(UploadedPhoto, {
+    status: 201,
+    description: 'Fotos adicionadas com sucesso.',
+  })
   @ApiResponse({ status: 400, description: 'Ficheiros inválidos.' })
   @ApiResponse({ status: 401, description: 'Não autenticado.' })
   @ApiResponse({ status: 404, description: 'Serviço não encontrado.' })
@@ -119,8 +134,7 @@ export class ServicePhotosController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Definir foto como principal' })
   @ApiParam({ name: 'photoId' })
-  @ApiResponse({
-    status: 200,
+  @ApiData(PrimaryPhoto, {
     description: 'Foto principal definida com sucesso.',
   })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
@@ -136,7 +150,7 @@ export class ServicePhotosController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Apagar foto' })
   @ApiParam({ name: 'photoId' })
-  @ApiResponse({ status: 200, description: 'Foto removida com sucesso.' })
+  @ApiMessage({ description: 'Foto removida com sucesso.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Foto não encontrada.' })
   deletePhoto(

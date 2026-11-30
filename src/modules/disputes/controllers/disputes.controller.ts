@@ -39,6 +39,8 @@ import { ResolvePartialDto } from '../dto/resolve-partial.dto';
 import { RespondDisputeDto } from '../dto/respond-dispute.dto';
 import { WithdrawDisputeDto } from '../dto/withdraw-dispute.dto';
 import { DisputesService } from '../services/disputes.service';
+import { ApiData, ApiPage } from '../../../shared/openapi/api-envelope';
+import { DisputeItem, EvidenceUpload } from '../responses/dispute.response';
 
 @ApiTags('Disputes')
 @Controller('disputes')
@@ -64,6 +66,7 @@ export class DisputesController {
   @UseInterceptors(
     FileInterceptor('photo', { limits: { fileSize: MAX_IMAGE_BYTES } }),
   )
+  @ApiData(EvidenceUpload, { status: 201 })
   async uploadEvidence(
     @CurrentUser() user: { id: string },
     @UploadedFile() file: Express.Multer.File,
@@ -81,7 +84,10 @@ export class DisputesController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Criar disputa' })
   @ApiBody({ type: CreateDisputeDto })
-  @ApiResponse({ status: 201, description: 'Disputa criada com sucesso.' })
+  @ApiData(DisputeItem, {
+    status: 201,
+    description: 'Disputa criada com sucesso.',
+  })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Reserva não encontrada.' })
@@ -97,7 +103,7 @@ export class DisputesController {
       'O provider abre uma disputa sobre o depósito quando o equipamento é devolvido danificado. Só possível com a reserva ativa, pagamento liberado e dentro da janela de reclamação após o fim do aluguer. O cliente tem prazo para responder e a decisão é do admin.',
   })
   @ApiBody({ type: ClaimDepositDto })
-  @ApiResponse({
+  @ApiData(DisputeItem, {
     status: 201,
     description: 'Reclamação do depósito registada.',
   })
@@ -119,7 +125,7 @@ export class DisputesController {
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 10 })
   @ApiQuery({ name: 'status', required: false, example: 'AWAITING_OWNER' })
-  @ApiResponse({ status: 200, description: 'Disputas obtidas com sucesso.' })
+  @ApiPage(DisputeItem, { description: 'Disputas obtidas com sucesso.' })
   findMyDisputes(
     @CurrentUser() user: { id: string },
     @Query() query: FindDisputesQueryDto,
@@ -133,7 +139,7 @@ export class DisputesController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Obter disputa por ID' })
   @ApiParam({ name: 'id', description: 'ID da disputa' })
-  @ApiResponse({ status: 200, description: 'Disputa obtida com sucesso.' })
+  @ApiData(DisputeItem, { description: 'Disputa obtida com sucesso.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Disputa não encontrada.' })
   findOne(@CurrentUser() user: { id: string }, @Param('id') id: string) {
@@ -149,8 +155,7 @@ export class DisputesController {
   })
   @ApiParam({ name: 'id', description: 'ID da disputa' })
   @ApiBody({ type: RespondDisputeDto })
-  @ApiResponse({
-    status: 200,
+  @ApiData(DisputeItem, {
     description: 'Resposta registada. A disputa segue para análise.',
   })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
@@ -173,7 +178,7 @@ export class DisputesController {
   })
   @ApiParam({ name: 'id', description: 'ID da disputa' })
   @ApiBody({ type: WithdrawDisputeDto })
-  @ApiResponse({ status: 200, description: 'Disputa retirada.' })
+  @ApiData(DisputeItem, { description: 'Disputa retirada.' })
   @ApiResponse({ status: 400, description: 'A disputa já foi decidida.' })
   @ApiResponse({ status: 403, description: 'Não é quem abriu a disputa.' })
   @ApiResponse({ status: 404, description: 'Disputa não encontrada.' })
@@ -191,8 +196,7 @@ export class DisputesController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Resolver disputa a favor do cliente' })
   @ApiParam({ name: 'id', description: 'ID da disputa' })
-  @ApiResponse({
-    status: 200,
+  @ApiData(DisputeItem, {
     description: 'Disputa resolvida a favor do cliente.',
   })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
@@ -208,10 +212,7 @@ export class DisputesController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Resolver disputa a favor do owner' })
   @ApiParam({ name: 'id', description: 'ID da disputa' })
-  @ApiResponse({
-    status: 200,
-    description: 'Disputa resolvida a favor do owner.',
-  })
+  @ApiData(DisputeItem, { description: 'Disputa resolvida a favor do owner.' })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Disputa não encontrada.' })
@@ -226,8 +227,7 @@ export class DisputesController {
   @ApiOperation({ summary: 'Resolver disputa parcialmente' })
   @ApiParam({ name: 'id', description: 'ID da disputa' })
   @ApiBody({ type: ResolvePartialDto })
-  @ApiResponse({
-    status: 200,
+  @ApiData(DisputeItem, {
     description: 'Disputa resolvida parcialmente com sucesso.',
   })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })

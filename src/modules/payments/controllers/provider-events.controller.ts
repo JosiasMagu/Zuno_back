@@ -16,6 +16,8 @@ import {
 import { Throttle } from '@nestjs/throttler';
 
 import { ProviderEventsService } from '../services/provider-events.service';
+import { ApiData } from '../../../shared/openapi/api-envelope';
+import { ProviderEventReceipt } from '../responses/payout.response';
 
 export const WEBHOOK_TOKEN_HEADER = 'x-zuno-webhook-token';
 
@@ -44,7 +46,7 @@ export class ProviderEventsController {
     required: true,
     description: 'O valor de PAYMENTS_WEBHOOK_SECRET.',
   })
-  @ApiResponse({ status: 200, description: 'Aviso recebido.' })
+  @ApiData(ProviderEventReceipt, { description: 'Aviso recebido.' })
   @ApiResponse({ status: 400, description: 'Aviso num formato que não se lê.' })
   @ApiResponse({ status: 401, description: 'Segredo em falta ou errado.' })
   @ApiResponse({ status: 404, description: 'Fornecedor não ligado.' })

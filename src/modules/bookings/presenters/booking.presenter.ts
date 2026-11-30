@@ -1,3 +1,12 @@
+import {
+  BookingStatus,
+  DepositStatus,
+  EquipmentStatus,
+  PaymentStatus,
+} from '@prisma/client';
+
+import { BookingDetails, BookingListItem } from '../responses/booking.response';
+
 type BookingBaseEntity = {
   id: string;
   clientId: string;
@@ -10,7 +19,7 @@ type BookingBaseEntity = {
   depositAmount: unknown;
   platformFee: unknown;
   totalAmount: unknown;
-  status: string;
+  status: BookingStatus;
   deliveryAddress: string | null;
   clientNote: string | null;
   confirmedAt: Date | null;
@@ -29,7 +38,7 @@ type BookingListEntity = BookingBaseEntity & {
     id: string;
     title: string;
     location: string;
-    status: string;
+    status: EquipmentStatus;
   };
   client?: {
     id: string;
@@ -49,7 +58,7 @@ type BookingDetailsEntity = BookingBaseEntity & {
     title: string;
     description?: string | null;
     location: string;
-    status: string;
+    status: EquipmentStatus;
     pricePerDay?: unknown;
     depositAmount?: unknown;
   };
@@ -65,9 +74,9 @@ type BookingDetailsEntity = BookingBaseEntity & {
   };
   payment?: {
     id: string;
-    status: string;
+    status: PaymentStatus;
     totalCharged: unknown;
-    depositStatus?: string;
+    depositStatus?: DepositStatus;
     mpesaReference: string | null;
     receiptNumber: string;
     heldAt: Date | null;
@@ -81,7 +90,7 @@ function toNumber(value: unknown): number | null {
 }
 
 export class BookingPresenter {
-  static toListItem(booking: BookingListEntity) {
+  static toListItem(booking: BookingListEntity): BookingListItem {
     const ownerPayload = booking.owner
       ? {
           id: booking.owner.id,
@@ -128,7 +137,7 @@ export class BookingPresenter {
     };
   }
 
-  static toDetails(booking: BookingDetailsEntity) {
+  static toDetails(booking: BookingDetailsEntity): BookingDetails {
     const ownerPayload = {
       id: booking.owner.id,
       name: booking.owner.name,

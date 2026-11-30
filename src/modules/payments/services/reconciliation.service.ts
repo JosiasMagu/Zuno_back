@@ -15,20 +15,21 @@ import { PrismaService } from '../../../shared/db/prisma.service';
 import { MetricsService } from '../../../shared/metrics/metrics.service';
 import { captureUnhandled } from '../../../shared/sentry/sentry';
 import { payoutControls, payoutNeedsApproval } from '../money-controls';
-import {
-  PaymentSnapshot,
-  reconcilePayment,
-  ReconciliationFinding,
-} from '../reconciliation';
+import { PaymentSnapshot, reconcilePayment } from '../reconciliation';
 import {
   alertCutoffs,
   failedPayoutAlert,
   openUnallocatedAlert,
-  ReconciliationAlert,
   ReconciliationAlertKind,
   stalePayoutAlert,
   stuckOperationAlert,
 } from '../reconciliation-alerts';
+import {
+  ReconciliationAlert,
+  ReconciliationFinding,
+  ReconciliationReport,
+  ReconciliationTotals,
+} from '../responses/reconciliation.response';
 
 /** Quantos pagamentos se conferem de cada vez. */
 const BATCH_SIZE = 500;
@@ -71,46 +72,9 @@ const PAYMENT_SELECT = {
 type PaymentRow = Prisma.PaymentGetPayload<{ select: typeof PAYMENT_SELECT }>;
 
 /** Para onde foi o dinheiro que entrou, somado por todos os pagamentos. */
-export interface ReconciliationTotals {
-  /** Tudo o que os clientes pagaram e entrou no escrow. */
-  received: number;
-  /** O que ainda não foi atribuído a ninguém: entradas menos saídas. */
-  heldInEscrow: number;
-  /** Saídas já decididas cujo payout ainda não foi executado. */
-  owedInPayouts: number;
-  /** Payouts já executados por M-Pesa. */
-  paidOut: number;
-  /** A parte da plataforma. Não sai por payout: fica na conta. */
-  platformShare: number;
-  /**
-   * Dinheiro que entrou sem fechar nenhum pagamento e ainda não voltou a
-   * quem pagou (por atribuir ou a ser devolvido). Está na conta, mas não é
-   * da plataforma.
-   */
-  unallocatedInAccount: number;
-  /** O que o fornecedor cobrou nas operações confirmadas, quando o diz. */
-  providerFees: number;
-  /**
-   * O que devia estar na conta M-Pesa: o que entrou nos pagamentos, mais o
-   * dinheiro por atribuir, menos os payouts executados e as taxas.
-   */
-  expectedInAccount: number;
-}
-
 interface AccountExtras {
   unallocatedInAccount: number;
   providerFees: number;
-}
-
-export interface ReconciliationReport {
-  checkedAt: Date;
-  paymentsChecked: number;
-  totals: ReconciliationTotals;
-  findingsTotal: number;
-  findings: ReconciliationFinding[];
-  /** O que está parado tempo demais. Não conta como divergência. */
-  alertsTotal: number;
-  alerts: ReconciliationAlert[];
 }
 
 interface Sums {

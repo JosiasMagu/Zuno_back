@@ -715,3 +715,25 @@ Uma segunda revisão do backend procurou o que funcionava no caso feliz e falhav
 
 ### Infra-estrutura
 - Um pedido de um browser com uma origem fora de `ALLOWED_ORIGINS` deixa de receber 500. Fica sem os cabeçalhos CORS e é o browser que o bloqueia.
+
+## 17. O contrato gerado do código (2026-11-30)
+
+A forma de cada pedido e de cada resposta passou a estar em `docs/openapi.json`, um documento OpenAPI 3 tirado do próprio código: as rotas dos controladores, os DTOs dos pedidos e as classes das respostas. Cobre as 137 rotas, com o corpo do pedido, a resposta de sucesso, o corpo dos erros e os 26 enums que a API usa, cada um com o seu nome.
+
+Não se escreve à mão e não se pode afastar do código por duas razões. O compilador recusa uma rota que devolva algo diferente do que o contrato promete. E o CI falha quando o ficheiro no repositório não bate com o código, ou quando uma rota fica sem o formato da resposta.
+
+Por isso, quando este documento e o `openapi.json` disserem coisas diferentes sobre a forma de um campo, vale o `openapi.json`. Este documento continua a ser o sítio das regras: prazos, estados, quem pode fazer o quê e o que mudou em cada lote.
+
+### Para a app
+- O ficheiro está em `https://raw.githubusercontent.com/JosiasMagu/Zuno_back/main/docs/openapi.json`. Em desenvolvimento, o mesmo documento vê-se em `http://localhost:3000/docs` e lê-se em `/docs-json`.
+- Os tipos TypeScript podem gerar-se a partir dele, por exemplo com `npx openapi-typescript <endereço> -o types/zuno-api.d.ts`, em vez de se escreverem à mão em `services/*.ts`. A geração do lado da app ainda não foi ensaiada.
+- Quase todas as respostas vêm no envelope `{ message, data }`. As listas paginadas trazem também `meta` (`page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPreviousPage`).
+- Ficam fora do envelope: `POST /auth/register` e `POST /auth/login` (`{ message, accessToken, refreshToken, user }`), `POST /auth/refresh`, `GET /auth/me`, `/health`, `/ready` e `/metrics`. O catálogo `GET /equipment` repete `total`, `page`, `limit` e `totalPages` fora de `meta`.
+- Todos os erros têm o mesmo corpo (`ApiErrorBody`): `errorCode`, `statusCode`, `message`, `path`, `timestamp` e, quando existem, `details` e `requestId`.
+- As datas chegam como texto ISO 8601 e os valores em dinheiro como número.
+- Os estados são enums fechados. `BookingStatus`, `ServiceBookingStatus`, `ServiceRequestStatus` e `ServiceQuoteStatus` incluem `EXPIRED`, que a app tem de saber mostrar.
+- `image`, nas listas de serviços, vem `null` quando o serviço não tem fotos.
+
+### Para o backend
+- Uma rota nova leva um decorador de `src/shared/openapi/api-envelope.ts` (`ApiData`, `ApiNullableData`, `ApiDataList`, `ApiPage`, `ApiMessage` ou `ApiPlain`) com a classe da resposta, que vive num ficheiro `*.response.ts` do módulo.
+- Depois de mexer numa rota, num DTO ou numa resposta, corre-se `npm run openapi:export` e o `docs/openapi.json` entra no mesmo commit.

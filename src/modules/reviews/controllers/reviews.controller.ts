@@ -23,6 +23,8 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CreateReviewDto } from '../dto/create-review.dto';
 import { FindReviewsQueryDto } from '../dto/find-reviews-query.dto';
 import { ReviewsService } from '../services/reviews.service';
+import { ApiData, ApiPage } from '../../../shared/openapi/api-envelope';
+import { ReviewEligibility, ReviewItem } from '../responses/review.response';
 
 @ApiTags('Reviews')
 @Controller()
@@ -43,7 +45,10 @@ export class ReviewsController {
       'Só permitido após a booking estar COMPLETED ou CANCELLED.',
   })
   @ApiBody({ type: CreateReviewDto })
-  @ApiResponse({ status: 201, description: 'Avaliação submetida com sucesso.' })
+  @ApiData(ReviewItem, {
+    status: 201,
+    description: 'Avaliação submetida com sucesso.',
+  })
   @ApiResponse({
     status: 400,
     description: 'Booking já avaliada ou status inválido.',
@@ -66,7 +71,7 @@ export class ReviewsController {
       'O frontend usa este endpoint para mostrar ou esconder o botão de avaliação.',
   })
   @ApiParam({ name: 'bookingId', description: 'ID da booking' })
-  @ApiResponse({ status: 200, description: 'Verificação concluída.' })
+  @ApiData(ReviewEligibility, { description: 'Verificação concluída.' })
   @ApiResponse({ status: 404, description: 'Booking não encontrada.' })
   canReview(
     @CurrentUser() user: { id: string },
@@ -86,7 +91,7 @@ export class ReviewsController {
   @ApiParam({ name: 'equipmentId', description: 'ID do equipamento' })
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 10 })
-  @ApiResponse({ status: 200, description: 'Avaliações obtidas com sucesso.' })
+  @ApiPage(ReviewItem, { description: 'Avaliações obtidas com sucesso.' })
   @ApiResponse({ status: 404, description: 'Equipamento não encontrado.' })
   findByEquipment(
     @Param('equipmentId') equipmentId: string,
@@ -106,7 +111,7 @@ export class ReviewsController {
   @ApiParam({ name: 'serviceId' })
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 10 })
-  @ApiResponse({ status: 200, description: 'Avaliações obtidas com sucesso.' })
+  @ApiPage(ReviewItem, { description: 'Avaliações obtidas com sucesso.' })
   @ApiResponse({ status: 404, description: 'Serviço não encontrado.' })
   findByService(
     @Param('serviceId') serviceId: string,
@@ -124,7 +129,7 @@ export class ReviewsController {
     summary: 'Verificar se o utilizador pode avaliar uma reserva de serviço',
   })
   @ApiParam({ name: 'serviceBookingId' })
-  @ApiResponse({ status: 200, description: 'Verificação concluída.' })
+  @ApiData(ReviewEligibility, { description: 'Verificação concluída.' })
   @ApiResponse({ status: 404, description: 'Reserva não encontrada.' })
   canReviewServiceBooking(
     @CurrentUser() user: { id: string },
@@ -153,7 +158,7 @@ export class ReviewsController {
     required: false,
     description: 'Filtrar por tipo: CLIENT ou OWNER',
   })
-  @ApiResponse({ status: 200, description: 'Avaliações obtidas com sucesso.' })
+  @ApiPage(ReviewItem, { description: 'Avaliações obtidas com sucesso.' })
   @ApiResponse({ status: 404, description: 'Utilizador não encontrado.' })
   findByUser(
     @Param('userId') userId: string,
@@ -178,7 +183,7 @@ export class ReviewsController {
     required: false,
     description: 'Filtrar por booking específica',
   })
-  @ApiResponse({ status: 200, description: 'Avaliações obtidas com sucesso.' })
+  @ApiPage(ReviewItem, { description: 'Avaliações obtidas com sucesso.' })
   findMyReviews(
     @CurrentUser() user: { id: string },
     @Query() query: FindReviewsQueryDto,

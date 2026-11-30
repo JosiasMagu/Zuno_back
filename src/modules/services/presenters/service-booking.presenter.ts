@@ -1,4 +1,7 @@
+import { PaymentStatus, ServiceBookingStatus } from '@prisma/client';
+
 import { SERVICE_AUTO_RELEASE_DAYS } from '../../../shared/constants/policy';
+import { ServiceBookingItem } from '../responses/service-flow.response';
 
 type ServiceBookingEntity = {
   id: string;
@@ -12,7 +15,7 @@ type ServiceBookingEntity = {
   serviceAmount: unknown;
   platformFee: unknown;
   totalAmount: unknown;
-  status: string;
+  status: ServiceBookingStatus;
   startedAt: Date | null;
   completedAt: Date | null;
   cancelledAt: Date | null;
@@ -37,7 +40,7 @@ type ServiceBookingEntity = {
   };
   payment?: {
     id: string;
-    status: string;
+    status: PaymentStatus;
     receiptNumber: string;
     /** Quando o cliente declarou que pagou. */
     declaredAt?: Date | null;
@@ -64,7 +67,7 @@ function autoReleaseAt(booking: ServiceBookingEntity): Date | null {
 }
 
 export class ServiceBookingPresenter {
-  static toItem(booking: ServiceBookingEntity) {
+  static toItem(booking: ServiceBookingEntity): ServiceBookingItem {
     return {
       id: booking.id,
       clientId: booking.clientId,

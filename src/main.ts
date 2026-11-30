@@ -1,7 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
@@ -10,6 +10,7 @@ import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { applyApiPrefix } from './shared/http/api-prefix';
 import { corsOrigin } from './shared/http/cors';
+import { buildOpenApiDocument } from './shared/openapi/openapi-document';
 import { initSentry } from './shared/sentry/sentry';
 
 async function bootstrap() {
@@ -58,23 +59,7 @@ async function bootstrap() {
   );
 
   if (process.env.NODE_ENV !== 'production') {
-    const swaggerConfig = new DocumentBuilder()
-      .setTitle('Zuno API')
-      .setDescription('API oficial da plataforma Zuno')
-      .setVersion('1.0.0')
-      .addBearerAuth(
-        {
-          type: 'http',
-          scheme: 'bearer',
-          bearerFormat: 'JWT',
-          description: 'Insere o access token JWT',
-        },
-        'access-token',
-      )
-      .build();
-
-    const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
-    SwaggerModule.setup('docs', app, swaggerDocument);
+    SwaggerModule.setup('docs', app, buildOpenApiDocument(app));
 
     logger.log(
       `Swagger disponível em http://localhost:${process.env.PORT ?? 3000}/docs`,

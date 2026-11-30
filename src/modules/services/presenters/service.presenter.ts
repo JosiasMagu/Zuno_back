@@ -1,4 +1,12 @@
+import { ServicePricingType, ServiceStatus } from '@prisma/client';
+
 import { approximateCoordinate } from '../../../shared/geo/approximate-location';
+import {
+  ServiceDetails,
+  ServiceListItem,
+  ServiceProviderDetails,
+  ServiceProviderListingItem,
+} from '../responses/service.response';
 
 type ServiceListEntity = {
   id: string;
@@ -6,12 +14,12 @@ type ServiceListEntity = {
   description: string;
   location: string;
   basePrice: unknown;
-  pricingType: string;
+  pricingType: ServicePricingType;
   estimatedHours: number | null;
   acceptsUrgent: boolean;
   urgentSurcharge: unknown;
   isActive: boolean;
-  status: string;
+  status: ServiceStatus;
   totalRating?: unknown;
   totalReviews?: number;
   /** Trabalhos do serviço que chegaram ao fim. */
@@ -78,7 +86,7 @@ function rejectionOf(service: {
 }
 
 export class ServicePresenter {
-  static toListItem(service: ServiceListEntity) {
+  static toListItem(service: ServiceListEntity): ServiceListItem {
     return {
       id: service.id,
       title: service.title,
@@ -98,7 +106,7 @@ export class ServicePresenter {
     };
   }
 
-  static toDetails(service: ServiceDetailsEntity) {
+  static toDetails(service: ServiceDetailsEntity): ServiceDetails {
     return {
       id: service.id,
       title: service.title,
@@ -138,7 +146,9 @@ export class ServicePresenter {
    * O detalhe como o provider o vê ao editar: com a localização exacta que
    * ele próprio indicou e, num anúncio rejeitado, o motivo.
    */
-  static toProviderDetails(service: ServiceDetailsEntity) {
+  static toProviderDetails(
+    service: ServiceDetailsEntity,
+  ): ServiceProviderDetails {
     return {
       ...this.toDetails(service),
       latitude: toNumber(service.latitude),
@@ -156,7 +166,7 @@ export class ServicePresenter {
       estimatedHours?: number | null;
       createdAt?: Date;
     },
-  ) {
+  ): ServiceProviderListingItem {
     return {
       id: service.id,
       title: service.title,

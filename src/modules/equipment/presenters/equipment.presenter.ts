@@ -1,4 +1,12 @@
+import { EquipmentCondition, EquipmentStatus } from '@prisma/client';
+
 import { approximateCoordinate } from '../../../shared/geo/approximate-location';
+import {
+  EquipmentDetails,
+  EquipmentListItem,
+  EquipmentOwnerDetails,
+  EquipmentOwnerListingItem,
+} from '../responses/equipment.response';
 
 type EquipmentListEntity = {
   id: string;
@@ -10,8 +18,8 @@ type EquipmentListEntity = {
   operatorAvailable: boolean;
   isAvailable: boolean;
   quantity?: number;
-  condition: string;
-  status: string;
+  condition: EquipmentCondition;
+  status: EquipmentStatus;
   totalRating?: unknown;
   totalReviews?: number;
   /** Alugueres do anúncio que chegaram ao fim. */
@@ -73,7 +81,10 @@ function rejectionOf(equipment: {
  * calculadas a partir das reservas. Saem na API como `availableQuantity`.
  */
 export class EquipmentPresenter {
-  static toListItem(equipment: EquipmentListEntity, freeUnitsToday: number) {
+  static toListItem(
+    equipment: EquipmentListEntity,
+    freeUnitsToday: number,
+  ): EquipmentListItem {
     return {
       id: equipment.id,
       title: equipment.title,
@@ -108,7 +119,10 @@ export class EquipmentPresenter {
     };
   }
 
-  static toDetails(equipment: EquipmentDetailsEntity, freeUnitsToday: number) {
+  static toDetails(
+    equipment: EquipmentDetailsEntity,
+    freeUnitsToday: number,
+  ): EquipmentDetails {
     return {
       id: equipment.id,
       title: equipment.title,
@@ -161,7 +175,7 @@ export class EquipmentPresenter {
   static toOwnerDetails(
     equipment: EquipmentDetailsEntity,
     freeUnitsToday: number,
-  ) {
+  ): EquipmentOwnerDetails {
     return {
       ...this.toDetails(equipment, freeUnitsToday),
       latitude: toNumber(equipment.latitude),
@@ -182,7 +196,7 @@ export class EquipmentPresenter {
       createdAt?: Date;
     },
     freeUnitsToday: number,
-  ) {
+  ): EquipmentOwnerListingItem {
     return {
       id: equipment.id,
       title: equipment.title,

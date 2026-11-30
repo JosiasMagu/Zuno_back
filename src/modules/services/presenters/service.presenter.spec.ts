@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, ServicePricingType, ServiceStatus } from '@prisma/client';
 
 import { ServicePresenter } from './service.presenter';
 
@@ -8,12 +8,12 @@ const service = {
   description: 'Diagnóstico e reparação no local.',
   location: 'Maputo',
   basePrice: new Prisma.Decimal(2500),
-  pricingType: 'FIXED',
+  pricingType: ServicePricingType.FIXED,
   estimatedHours: 3,
   acceptsUrgent: true,
   urgentSurcharge: new Prisma.Decimal(20),
   isActive: true,
-  status: 'ACTIVE',
+  status: ServiceStatus.ACTIVE,
   totalRating: new Prisma.Decimal(4.5),
   totalReviews: 8,
   _count: { bookings: 5 },

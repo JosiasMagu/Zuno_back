@@ -21,6 +21,8 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CancelServiceBookingDto } from '../dto/cancel-service-booking.dto';
 import { FindServiceBookingsQueryDto } from '../dto/find-service-bookings-query.dto';
 import { ServiceBookingsService } from '../services/service-bookings.service';
+import { ApiData, ApiPage } from '../../../shared/openapi/api-envelope';
+import { ServiceBookingItem } from '../responses/service-flow.response';
 
 @ApiTags('Service Bookings')
 @Controller('service-bookings')
@@ -31,7 +33,7 @@ export class ServiceBookingsController {
   @Get('me')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Reservas do cliente autenticado' })
-  @ApiResponse({ status: 200, description: 'Reservas obtidas com sucesso.' })
+  @ApiPage(ServiceBookingItem, { description: 'Reservas obtidas com sucesso.' })
   findMine(
     @CurrentUser() user: { id: string },
     @Query() query: FindServiceBookingsQueryDto,
@@ -42,7 +44,7 @@ export class ServiceBookingsController {
   @Get('provider')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Reservas onde o utilizador é provider' })
-  @ApiResponse({ status: 200, description: 'Reservas obtidas com sucesso.' })
+  @ApiPage(ServiceBookingItem, { description: 'Reservas obtidas com sucesso.' })
   findForProvider(
     @CurrentUser() user: { id: string },
     @Query() query: FindServiceBookingsQueryDto,
@@ -54,7 +56,7 @@ export class ServiceBookingsController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Detalhe de uma reserva' })
   @ApiParam({ name: 'id' })
-  @ApiResponse({ status: 200, description: 'Reserva obtida com sucesso.' })
+  @ApiData(ServiceBookingItem, { description: 'Reserva obtida com sucesso.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Reserva não encontrada.' })
   findOne(@CurrentUser() user: { id: string }, @Param('id') id: string) {
@@ -68,7 +70,9 @@ export class ServiceBookingsController {
     description: 'Requer Payment.status === HELD.',
   })
   @ApiParam({ name: 'id' })
-  @ApiResponse({ status: 200, description: 'Execução iniciada com sucesso.' })
+  @ApiData(ServiceBookingItem, {
+    description: 'Execução iniciada com sucesso.',
+  })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Reserva não encontrada.' })
@@ -84,7 +88,7 @@ export class ServiceBookingsController {
       'Marca como COMPLETED. Cliente deve então libertar o escrow via /payments/:id/release.',
   })
   @ApiParam({ name: 'id' })
-  @ApiResponse({ status: 200, description: 'Execução concluída.' })
+  @ApiData(ServiceBookingItem, { description: 'Execução concluída.' })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Reserva não encontrada.' })
@@ -101,7 +105,9 @@ export class ServiceBookingsController {
   })
   @ApiParam({ name: 'id' })
   @ApiBody({ type: CancelServiceBookingDto })
-  @ApiResponse({ status: 200, description: 'Reserva cancelada com sucesso.' })
+  @ApiData(ServiceBookingItem, {
+    description: 'Reserva cancelada com sucesso.',
+  })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Reserva não encontrada.' })

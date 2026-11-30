@@ -1,10 +1,14 @@
+import { ReviewAuthorRole } from '@prisma/client';
+
+import { ReviewItem } from '../responses/review.response';
+
 type ReviewEntity = {
   id: string;
   bookingId: string | null;
   serviceBookingId: string | null;
   authorId: string;
   targetId: string;
-  authorRole: string;
+  authorRole: ReviewAuthorRole;
   rating: number;
   comment: string | null;
   createdAt: Date;
@@ -16,7 +20,7 @@ type ReviewEntity = {
 };
 
 export class ReviewPresenter {
-  static toItem(review: ReviewEntity) {
+  static toItem(review: ReviewEntity): ReviewItem {
     return {
       id: review.id,
       bookingId: review.bookingId,

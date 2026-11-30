@@ -1,18 +1,30 @@
+import {
+  BookingStatus,
+  DepositStatus,
+  DisputeReason,
+  DisputeStatus,
+  DisputeType,
+  PaymentStatus,
+  ServiceBookingStatus,
+} from '@prisma/client';
+
+import { DisputeItem } from '../responses/dispute.response';
+
 type DisputeEntity = {
   id: string;
   bookingId: string | null;
   serviceBookingId?: string | null;
   paymentId: string;
   openedBy: string;
-  type?: string;
-  reason: string;
+  type?: DisputeType;
+  reason: DisputeReason;
   description: string;
   evidenceUrls?: string[] | null;
   response: string | null;
   responseEvidenceUrls?: string[] | null;
   respondedAt?: Date | null;
   respondedBy?: string | null;
-  status: string;
+  status: DisputeStatus;
   resolution: string | null;
   refundPercent: number | null;
   autoResolvedAt: Date | null;
@@ -22,7 +34,7 @@ type DisputeEntity = {
   updatedAt: Date;
   booking: {
     id: string;
-    status: string;
+    status: BookingStatus;
     startDate: Date;
     endDate: Date;
     clientId?: string;
@@ -30,20 +42,20 @@ type DisputeEntity = {
   } | null;
   serviceBooking?: {
     id: string;
-    status: string;
+    status: ServiceBookingStatus;
     scheduledFor: Date | null;
     clientId?: string;
     providerId?: string;
   } | null;
   payment: {
     id: string;
-    status: string;
+    status: PaymentStatus;
     totalCharged: unknown;
     receiptNumber: string;
     refundAmount?: unknown;
     rentalAmount?: unknown;
     depositAmount?: unknown;
-    depositStatus?: string;
+    depositStatus?: DepositStatus;
   };
   opener: {
     id: string;
@@ -72,7 +84,7 @@ export class DisputePresenter {
    * A disputa como a vêem as duas partes e o admin: o que foi dito de cada
    * lado, com as provas, os prazos e o dinheiro em causa.
    */
-  static toListItem(dispute: DisputeEntity) {
+  static toListItem(dispute: DisputeEntity): DisputeItem {
     return {
       id: dispute.id,
       bookingId: dispute.bookingId,
@@ -135,7 +147,7 @@ export class DisputePresenter {
     };
   }
 
-  static toDetails(dispute: DisputeEntity) {
+  static toDetails(dispute: DisputeEntity): DisputeItem {
     return this.toListItem(dispute);
   }
 }

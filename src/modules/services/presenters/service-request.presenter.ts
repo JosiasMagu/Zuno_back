@@ -1,3 +1,7 @@
+import { ServiceRequestStatus } from '@prisma/client';
+
+import { ServiceRequestItem } from '../responses/service-flow.response';
+
 type ServiceRequestEntity = {
   id: string;
   clientId: string;
@@ -8,7 +12,7 @@ type ServiceRequestEntity = {
   address: string;
   latitude: unknown;
   longitude: unknown;
-  status: string;
+  status: ServiceRequestStatus;
   expiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -33,7 +37,7 @@ function toNumber(value: unknown): number | null {
 }
 
 export class ServiceRequestPresenter {
-  static toItem(request: ServiceRequestEntity) {
+  static toItem(request: ServiceRequestEntity): ServiceRequestItem {
     return {
       id: request.id,
       clientId: request.clientId,

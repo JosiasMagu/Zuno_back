@@ -1,3 +1,7 @@
+import { UserRole } from '@prisma/client';
+
+import { MyProfile, PublicProfile } from '../responses/user.response';
+
 function toNumber(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   return Number(value);
@@ -8,7 +12,7 @@ type SafeUserEntity = {
   name: string;
   phone: string;
   email: string | null;
-  role: string;
+  role: UserRole;
   isVerified: boolean;
   isActive: boolean;
   avatarUrl: string | null;
@@ -27,7 +31,7 @@ type PublicUserEntity = {
   name: string;
   avatarUrl: string | null;
   bio: string | null;
-  role: string;
+  role: UserRole;
   providerRating?: unknown;
   providerReviews?: number;
   clientRating?: unknown;
@@ -55,7 +59,7 @@ function ratingsOf(user: {
 }
 
 export class UserPresenter {
-  static toMe(user: SafeUserEntity) {
+  static toMe(user: SafeUserEntity): MyProfile {
     return {
       id: user.id,
       name: user.name,
@@ -73,7 +77,7 @@ export class UserPresenter {
     };
   }
 
-  static toPublicProfile(user: PublicUserEntity) {
+  static toPublicProfile(user: PublicUserEntity): PublicProfile {
     return {
       id: user.id,
       name: user.name,

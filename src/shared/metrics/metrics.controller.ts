@@ -35,7 +35,11 @@ export class MetricsController {
     description:
       'Output em formato Prometheus 0.0.4. Inclui métricas padrão do Node (heap, GC, event loop), counters de HTTP e counters de eventos de negócio.',
   })
-  @ApiResponse({ status: 200, description: 'Métricas exportadas.' })
+  @ApiResponse({
+    status: 200,
+    description: 'Métricas exportadas.',
+    content: { 'text/plain': { schema: { type: 'string' } } },
+  })
   @ApiResponse({ status: 401, description: 'Token em falta ou inválido.' })
   async metricsEndpoint(
     @Headers('authorization') authorization: string | undefined,

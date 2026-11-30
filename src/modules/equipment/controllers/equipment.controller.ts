@@ -35,6 +35,18 @@ import { FindMyListingsQueryDto } from '../dto/find-my-listings-query.dto';
 import { UpdateEquipmentDto } from '../dto/update-equipment.dto';
 import { RejectEquipmentDto } from '../dto/reject-equipment.dto';
 import { EquipmentService } from '../services/equipment.service';
+import {
+  ApiData,
+  ApiMessage,
+  ApiPage,
+} from '../../../shared/openapi/api-envelope';
+import {
+  EquipmentDetails,
+  EquipmentListItem,
+  EquipmentOwnerDetails,
+  EquipmentOwnerListingItem,
+  ProviderAnalytics,
+} from '../responses/equipment.response';
 
 @ApiTags('Equipment')
 @Controller('equipment')
@@ -54,7 +66,10 @@ export class EquipmentController {
       'CLIENT é promovido automaticamente a PROVIDER.',
   })
   @ApiBody({ type: CreateEquipmentDto })
-  @ApiResponse({ status: 201, description: 'Equipamento criado com sucesso.' })
+  @ApiData(EquipmentOwnerListingItem, {
+    status: 201,
+    description: 'Equipamento criado com sucesso.',
+  })
   @ApiResponse({ status: 400, description: 'Dados inválidos.' })
   @ApiResponse({ status: 401, description: 'Não autenticado.' })
   create(@CurrentUser() user: { id: string }, @Body() dto: CreateEquipmentDto) {
@@ -86,9 +101,9 @@ export class EquipmentController {
     enum: EquipmentSortBy,
     example: EquipmentSortBy.NEWEST,
   })
-  @ApiResponse({
-    status: 200,
+  @ApiPage(EquipmentListItem, {
     description: 'Equipamentos obtidos com sucesso.',
+    flatTotals: true,
   })
   findAll(@Query() query: FindEquipmentQueryDto) {
     return this.equipmentService.findAll(query);
@@ -104,7 +119,7 @@ export class EquipmentController {
     description:
       'Agregados sobre os equipamentos do utilizador: counts por status, bookings por status, receita acumulada (charged + payout), rating médio.',
   })
-  @ApiResponse({ status: 200, description: 'Analytics obtidos com sucesso.' })
+  @ApiData(ProviderAnalytics, { description: 'Analytics obtidos com sucesso.' })
   @ApiResponse({ status: 401, description: 'Não autenticado.' })
   getMyAnalytics(@CurrentUser() user: { id: string }) {
     return this.equipmentService.getProviderAnalytics(user.id);
@@ -120,8 +135,7 @@ export class EquipmentController {
   })
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 50 })
-  @ApiResponse({
-    status: 200,
+  @ApiPage(EquipmentOwnerListingItem, {
     description: 'Equipamentos obtidos com sucesso.',
   })
   @ApiResponse({ status: 401, description: 'Não autenticado.' })
@@ -141,7 +155,9 @@ export class EquipmentController {
       'O anúncio como o dono o vê, em qualquer estado menos removido, com o motivo quando foi rejeitado. É daqui que a app lê um anúncio em revisão ou rejeitado para o editar. O ADMIN vê qualquer um.',
   })
   @ApiParam({ name: 'id', description: 'ID do equipamento' })
-  @ApiResponse({ status: 200, description: 'Equipamento obtido com sucesso.' })
+  @ApiData(EquipmentOwnerDetails, {
+    description: 'Equipamento obtido com sucesso.',
+  })
   @ApiResponse({ status: 403, description: 'O anúncio é de outra conta.' })
   @ApiResponse({ status: 404, description: 'Equipamento não encontrado.' })
   findMine(@CurrentUser() user: { id: string }, @Param('id') id: string) {
@@ -161,8 +177,7 @@ export class EquipmentController {
   })
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 50 })
-  @ApiResponse({
-    status: 200,
+  @ApiPage(EquipmentOwnerListingItem, {
     description: 'Equipamentos pendentes obtidos com sucesso.',
   })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
@@ -183,7 +198,7 @@ export class EquipmentController {
       'Público: só anúncios activos. Com a sessão do dono ou de um admin, um anúncio em revisão ou rejeitado responde como em `me/listings/:id`.',
   })
   @ApiParam({ name: 'id', description: 'ID do equipamento' })
-  @ApiResponse({ status: 200, description: 'Equipamento obtido com sucesso.' })
+  @ApiData(EquipmentDetails, { description: 'Equipamento obtido com sucesso.' })
   @ApiResponse({ status: 401, description: 'Token inválido ou expirado.' })
   @ApiResponse({ status: 404, description: 'Equipamento não encontrado.' })
   findOne(@Param('id') id: string, @CurrentUser() viewer?: { id: string }) {
@@ -198,8 +213,7 @@ export class EquipmentController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: '[ADMIN] Aprovar equipamento' })
   @ApiParam({ name: 'id', description: 'ID do equipamento' })
-  @ApiResponse({
-    status: 200,
+  @ApiData(EquipmentOwnerListingItem, {
     description: 'Equipamento aprovado com sucesso.',
   })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
@@ -217,7 +231,7 @@ export class EquipmentController {
   @ApiOperation({ summary: '[ADMIN] Rejeitar equipamento' })
   @ApiParam({ name: 'id', description: 'ID do equipamento' })
   @ApiBody({ type: RejectEquipmentDto })
-  @ApiResponse({ status: 200, description: 'Equipamento rejeitado.' })
+  @ApiData(EquipmentOwnerListingItem, { description: 'Equipamento rejeitado.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Equipamento não encontrado.' })
   reject(
@@ -235,8 +249,7 @@ export class EquipmentController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Alternar disponibilidade do equipamento' })
   @ApiParam({ name: 'id', description: 'ID do equipamento' })
-  @ApiResponse({
-    status: 200,
+  @ApiData(EquipmentOwnerListingItem, {
     description: 'Disponibilidade alterada com sucesso.',
   })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
@@ -260,8 +273,7 @@ export class EquipmentController {
   })
   @ApiParam({ name: 'id', description: 'ID do equipamento' })
   @ApiBody({ type: UpdateEquipmentDto })
-  @ApiResponse({
-    status: 200,
+  @ApiData(EquipmentOwnerListingItem, {
     description: 'Equipamento atualizado com sucesso.',
   })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
@@ -285,10 +297,7 @@ export class EquipmentController {
       'Recusa com 400 enquanto o equipamento tiver reservas em curso (pendentes, confirmadas, activas ou em disputa).',
   })
   @ApiParam({ name: 'id', description: 'ID do equipamento' })
-  @ApiResponse({
-    status: 200,
-    description: 'Equipamento removido com sucesso.',
-  })
+  @ApiMessage({ description: 'Equipamento removido com sucesso.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Equipamento não encontrado.' })
   remove(@CurrentUser() user: { id: string }, @Param('id') id: string) {

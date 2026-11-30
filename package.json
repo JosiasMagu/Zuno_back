@@ -27,7 +27,9 @@
     "prisma:studio": "prisma studio",
     "db:seed": "prisma db seed",
     "db:reset": "prisma migrate reset --skip-seed",
-    "db:setup": "npm run prisma:deploy && npm run db:seed"
+    "db:setup": "npm run prisma:deploy && npm run db:seed",
+    "openapi:export": "nest build && node dist/export-openapi.js",
+    "openapi:check": "node dist/export-openapi.js --check"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

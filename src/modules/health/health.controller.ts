@@ -8,6 +8,8 @@ import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 
 import { PrismaService } from '../../shared/db/prisma.service';
+import { ApiPlain } from '../../shared/openapi/api-envelope';
+import { LivenessStatus, ReadinessStatus } from './health.response';
 
 /**
  * Endpoints de observabilidade do processo. Por convenção:
@@ -31,7 +33,7 @@ export class HealthController {
   @ApiOperation({
     summary: 'Liveness probe — verifica apenas se o processo está vivo',
   })
-  @ApiResponse({ status: 200, description: 'Processo operacional.' })
+  @ApiPlain(LivenessStatus, { description: 'Processo operacional.' })
   liveness() {
     return {
       status: 'ok',
@@ -44,7 +46,7 @@ export class HealthController {
   @ApiOperation({
     summary: 'Readiness probe — verifica se o serviço consegue servir tráfego',
   })
-  @ApiResponse({ status: 200, description: 'Serviço pronto.' })
+  @ApiPlain(ReadinessStatus, { description: 'Serviço pronto.' })
   @ApiResponse({
     status: 503,
     description: 'Dependência crítica indisponível (ex.: base de dados).',

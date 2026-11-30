@@ -22,6 +22,8 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CreateServiceRequestDto } from '../dto/create-service-request.dto';
 import { FindServiceRequestsQueryDto } from '../dto/find-service-requests-query.dto';
 import { ServiceRequestsService } from '../services/service-requests.service';
+import { ApiData, ApiPage } from '../../../shared/openapi/api-envelope';
+import { ServiceRequestItem } from '../responses/service-flow.response';
 
 @ApiTags('Service Requests')
 @Controller('service-requests')
@@ -33,7 +35,10 @@ export class ServiceRequestsController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Criar pedido de serviço' })
   @ApiBody({ type: CreateServiceRequestDto })
-  @ApiResponse({ status: 201, description: 'Pedido criado com sucesso.' })
+  @ApiData(ServiceRequestItem, {
+    status: 201,
+    description: 'Pedido criado com sucesso.',
+  })
   @ApiResponse({ status: 404, description: 'Serviço não encontrado.' })
   create(
     @CurrentUser() user: { id: string },
@@ -45,7 +50,7 @@ export class ServiceRequestsController {
   @Get('me')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Listar os meus pedidos (cliente)' })
-  @ApiResponse({ status: 200, description: 'Pedidos obtidos com sucesso.' })
+  @ApiPage(ServiceRequestItem, { description: 'Pedidos obtidos com sucesso.' })
   findMine(
     @CurrentUser() user: { id: string },
     @Query() query: FindServiceRequestsQueryDto,
@@ -56,7 +61,7 @@ export class ServiceRequestsController {
   @Get('for-provider')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Pedidos recebidos nos meus serviços (provider)' })
-  @ApiResponse({ status: 200, description: 'Pedidos obtidos com sucesso.' })
+  @ApiPage(ServiceRequestItem, { description: 'Pedidos obtidos com sucesso.' })
   findForProvider(
     @CurrentUser() user: { id: string },
     @Query() query: FindServiceRequestsQueryDto,
@@ -68,7 +73,7 @@ export class ServiceRequestsController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Obter pedido por ID' })
   @ApiParam({ name: 'id' })
-  @ApiResponse({ status: 200, description: 'Pedido obtido com sucesso.' })
+  @ApiData(ServiceRequestItem, { description: 'Pedido obtido com sucesso.' })
   @ApiResponse({ status: 404, description: 'Pedido não encontrado.' })
   findOne(@CurrentUser() user: { id: string }, @Param('id') id: string) {
     return this.requestsService.findOne(user.id, id);
@@ -78,7 +83,7 @@ export class ServiceRequestsController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Cancelar pedido' })
   @ApiParam({ name: 'id' })
-  @ApiResponse({ status: 200, description: 'Pedido cancelado com sucesso.' })
+  @ApiData(ServiceRequestItem, { description: 'Pedido cancelado com sucesso.' })
   cancel(@CurrentUser() user: { id: string }, @Param('id') id: string) {
     return this.requestsService.cancel(user.id, id);
   }

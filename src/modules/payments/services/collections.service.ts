@@ -40,6 +40,7 @@ import {
 import type { PaymentProvider } from '../providers/payment-provider';
 import { toProviderResponse } from '../providers/provider-response';
 import { CollectionPresenter } from '../presenters/collection.presenter';
+import { PaymentInstructions } from '../responses/payment.response';
 import { EscrowService } from './escrow.service';
 import { PaymentNotifier } from './payment-notifier.service';
 import { UnallocatedFundsService } from './unallocated-funds.service';
@@ -68,13 +69,6 @@ export type ConfirmationResult =
   | { held: false; reason: UnallocatedReason }
   /** A transacção já estava contada: nada mudou. */
   | { held: false; duplicate: true };
-
-/** O que o cliente precisa de saber para pagar. */
-export interface PaymentInstructions {
-  mode: 'automatic' | 'manual';
-  provider: string;
-  receiver: { number: string | null; name: string | null } | null;
-}
 
 const paymentConflict = writeConflict(
   'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualiza e tenta de novo.',

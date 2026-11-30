@@ -38,6 +38,20 @@ import { PaymentDeclarationsService } from '../services/payment-declarations.ser
 import { PaymentsService } from '../services/payments.service';
 import { HoldVoidService } from '../services/hold-void.service';
 import { ReconciliationService } from '../services/reconciliation.service';
+import {
+  ApiData,
+  ApiNullableData,
+  ApiPage,
+} from '../../../shared/openapi/api-envelope';
+import {
+  DeclaredPayment,
+  PaymentAwaitingConfirmation,
+  PaymentCollection,
+  PaymentDetails,
+  PaymentInstructions,
+  PaymentListItem,
+} from '../responses/payment.response';
+import { ReconciliationReport } from '../responses/reconciliation.response';
 
 @ApiTags('Payments')
 @Controller('payments')
@@ -58,7 +72,10 @@ export class PaymentsController {
   @ApiOperation({ summary: 'Iniciar pagamento de uma reserva' })
   @ApiParam({ name: 'bookingId', description: 'ID da reserva' })
   @ApiBody({ type: InitiatePaymentDto })
-  @ApiResponse({ status: 201, description: 'Pagamento iniciado com sucesso.' })
+  @ApiData(PaymentListItem, {
+    status: 201,
+    description: 'Pagamento iniciado com sucesso.',
+  })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Reserva não encontrada.' })
@@ -78,7 +95,7 @@ export class PaymentsController {
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 10 })
   @ApiQuery({ name: 'status', required: false, example: 'PENDING' })
-  @ApiResponse({ status: 200, description: 'Pagamentos obtidos com sucesso.' })
+  @ApiPage(PaymentListItem, { description: 'Pagamentos obtidos com sucesso.' })
   findMyPayments(
     @CurrentUser() user: { id: string },
     @Query() query: FindPaymentsQueryDto,
@@ -95,7 +112,9 @@ export class PaymentsController {
     description:
       'Pagamentos que o cliente declarou ter feito e que ainda não foram confirmados no extracto, do mais antigo para o mais recente.',
   })
-  @ApiResponse({ status: 200, description: 'Fila obtida com sucesso.' })
+  @ApiPage(PaymentAwaitingConfirmation, {
+    description: 'Fila obtida com sucesso.',
+  })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   findDeclared(@Query() query: PaginationQueryDto) {
     return this.declarations.findAwaitingConfirmation(query);
@@ -110,7 +129,7 @@ export class PaymentsController {
     description:
       'Compara o ledger, o estado de cada pagamento, os payouts e as reservas. Devolve quanto está retido, quanto falta pagar e cada divergência encontrada. Só lê: não corrige nada.',
   })
-  @ApiResponse({ status: 200, description: 'Reconciliação concluída.' })
+  @ApiData(ReconciliationReport, { description: 'Reconciliação concluída.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   async reconcile() {
     return {
@@ -126,7 +145,7 @@ export class PaymentsController {
     description:
       'Diz à app como se paga agora. Em mode=automatic, a app pede a cobrança no telemóvel do cliente (POST /payments/:id/collect). Em mode=manual, o cliente paga para o número em receiver e declara a referência (PATCH /payments/:id/declare).',
   })
-  @ApiResponse({ status: 200, description: 'Instruções de pagamento.' })
+  @ApiData(PaymentInstructions, { description: 'Instruções de pagamento.' })
   instructions() {
     return {
       message: 'Instruções de pagamento.',
@@ -140,7 +159,7 @@ export class PaymentsController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Obter pagamento por ID' })
   @ApiParam({ name: 'id', description: 'ID do pagamento' })
-  @ApiResponse({ status: 200, description: 'Pagamento obtido com sucesso.' })
+  @ApiData(PaymentDetails, { description: 'Pagamento obtido com sucesso.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Pagamento não encontrado.' })
   findOne(@CurrentUser() user: { id: string }, @Param('id') id: string) {
@@ -163,7 +182,10 @@ export class PaymentsController {
   })
   @ApiParam({ name: 'id', description: 'ID do pagamento' })
   @ApiBody({ type: CollectPaymentDto })
-  @ApiResponse({ status: 201, description: 'Pedido enviado ao fornecedor.' })
+  @ApiNullableData(PaymentCollection, {
+    status: 201,
+    description: 'Pedido enviado ao fornecedor.',
+  })
   @ApiResponse({
     status: 400,
     description:
@@ -194,7 +216,7 @@ export class PaymentsController {
   })
   @ApiParam({ name: 'id', description: 'ID do pagamento' })
   @ApiBody({ type: DeclarePaymentDto })
-  @ApiResponse({ status: 200, description: 'Pagamento declarado.' })
+  @ApiData(DeclaredPayment, { description: 'Pagamento declarado.' })
   @ApiResponse({
     status: 400,
     description: 'Pagamento já confirmado ou reserva fora de prazo.',
@@ -220,7 +242,7 @@ export class PaymentsController {
   })
   @ApiParam({ name: 'id', description: 'ID do pagamento' })
   @ApiBody({ type: VoidHoldDto })
-  @ApiResponse({ status: 200, description: 'Confirmação anulada.' })
+  @ApiData(PaymentListItem, { description: 'Confirmação anulada.' })
   @ApiResponse({ status: 400, description: 'A confirmação já não se anula.' })
   @ApiResponse({
     status: 403,
@@ -246,8 +268,7 @@ export class PaymentsController {
   })
   @ApiParam({ name: 'id', description: 'ID do pagamento' })
   @ApiBody({ type: MarkPaymentHeldDto })
-  @ApiResponse({
-    status: 200,
+  @ApiData(PaymentListItem, {
     description: 'Pagamento marcado como retido com sucesso.',
   })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
@@ -277,7 +298,7 @@ export class PaymentsController {
       'Quem recebe o pagamento nunca o pode liberar: isso quebraria a garantia central do cofre digital.',
   })
   @ApiParam({ name: 'id', description: 'ID do pagamento' })
-  @ApiResponse({ status: 200, description: 'Pagamento liberado com sucesso.' })
+  @ApiData(PaymentListItem, { description: 'Pagamento liberado com sucesso.' })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Pagamento não encontrado.' })
@@ -291,8 +312,7 @@ export class PaymentsController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Reembolsar pagamento' })
   @ApiParam({ name: 'id', description: 'ID do pagamento' })
-  @ApiResponse({
-    status: 200,
+  @ApiData(PaymentListItem, {
     description: 'Pagamento reembolsado com sucesso.',
   })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
@@ -307,6 +327,7 @@ export class PaymentsController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Simular pagamento M-Pesa (mock)' })
   @ApiParam({ name: 'bookingId' })
+  @ApiData(PaymentListItem, { status: 201 })
   initiateMock(
     @CurrentUser() user: { id: string },
     @Param('bookingId') bookingId: string,

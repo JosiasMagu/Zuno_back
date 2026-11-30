@@ -30,6 +30,17 @@ import { RolesGuard } from '../../auth/guards/roles.guard';
 import { RejectVerificationDto } from '../dto/reject-verification.dto';
 import { SubmitVerificationDto } from '../dto/submit-verification.dto';
 import { VerificationsService } from '../services/verifications.service';
+import {
+  ApiData,
+  ApiDataList,
+  ApiNullableData,
+} from '../../../shared/openapi/api-envelope';
+import {
+  UploadedDocument,
+  VerificationAdminItem,
+  VerificationDocuments,
+  VerificationSummary,
+} from '../responses/verification.response';
 
 @ApiTags('Verifications')
 @Controller()
@@ -58,7 +69,10 @@ export class VerificationsController {
   @UseInterceptors(
     FileInterceptor('photo', { limits: { fileSize: MAX_IMAGE_BYTES } }),
   )
-  @ApiResponse({ status: 201, description: 'Documento carregado.' })
+  @ApiData(UploadedDocument, {
+    status: 201,
+    description: 'Documento carregado.',
+  })
   @ApiResponse({ status: 400, description: 'Já verificado ou já pendente.' })
   uploadDocument(
     @CurrentUser() user: { id: string },
@@ -77,7 +91,7 @@ export class VerificationsController {
       'Recebe os identificadores das fotos carregadas em POST /users/me/verification/documents. Depois de uma rejeição pode submeter-se de novo.',
   })
   @ApiBody({ type: SubmitVerificationDto })
-  @ApiResponse({
+  @ApiData(VerificationSummary, {
     status: 201,
     description: 'Documentos submetidos. Em revisão.',
   })
@@ -93,8 +107,7 @@ export class VerificationsController {
   @Get('users/me/verification')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Estado da minha verificação KYC' })
-  @ApiResponse({
-    status: 200,
+  @ApiNullableData(VerificationSummary, {
     description: 'Estado obtido com sucesso (pode ser null).',
   })
   getMyStatus(@CurrentUser() user: { id: string }) {
@@ -108,7 +121,9 @@ export class VerificationsController {
   @Get('admin/verifications/pending')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: '[ADMIN] Listar verificações KYC pendentes' })
-  @ApiResponse({ status: 200, description: 'Pendentes obtidas com sucesso.' })
+  @ApiDataList(VerificationAdminItem, {
+    description: 'Pendentes obtidas com sucesso.',
+  })
   findPending() {
     return this.verifications.findPending();
   }
@@ -123,7 +138,7 @@ export class VerificationsController {
       'Devolve endereços que expiram em poucos minutos. Cada consulta fica em auditoria.',
   })
   @ApiParam({ name: 'id', description: 'ID da verificação' })
-  @ApiResponse({ status: 200, description: 'Endereços dos documentos.' })
+  @ApiData(VerificationDocuments, { description: 'Endereços dos documentos.' })
   @ApiResponse({ status: 404, description: 'Verificação não encontrada.' })
   viewDocuments(@CurrentUser() admin: { id: string }, @Param('id') id: string) {
     return this.verifications.viewDocuments(admin.id, id);
@@ -135,7 +150,7 @@ export class VerificationsController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: '[ADMIN] Aprovar verificação KYC' })
   @ApiParam({ name: 'id', description: 'ID da verificação' })
-  @ApiResponse({ status: 200, description: 'Aprovada com sucesso.' })
+  @ApiData(VerificationAdminItem, { description: 'Aprovada com sucesso.' })
   @ApiResponse({ status: 400, description: 'Já aprovada.' })
   @ApiResponse({ status: 404, description: 'Verificação não encontrada.' })
   approve(@CurrentUser() admin: { id: string }, @Param('id') id: string) {
@@ -149,7 +164,9 @@ export class VerificationsController {
   @ApiOperation({ summary: '[ADMIN] Rejeitar verificação KYC' })
   @ApiParam({ name: 'id', description: 'ID da verificação' })
   @ApiBody({ type: RejectVerificationDto })
-  @ApiResponse({ status: 200, description: 'Rejeitada com motivo registado.' })
+  @ApiData(VerificationAdminItem, {
+    description: 'Rejeitada com motivo registado.',
+  })
   @ApiResponse({ status: 400, description: 'Já rejeitada.' })
   @ApiResponse({ status: 404, description: 'Verificação não encontrada.' })
   reject(

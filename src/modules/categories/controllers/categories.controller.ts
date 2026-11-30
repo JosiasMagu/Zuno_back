@@ -29,6 +29,12 @@ import { RolesGuard } from '../../auth/guards/roles.guard';
 import { CreateCategoryDto } from '../dto/create-category.dto';
 import { UpdateCategoryDto } from '../dto/update-category.dto';
 import { CategoriesService } from '../services/categories.service';
+import {
+  ApiData,
+  ApiDataList,
+  ApiMessage,
+} from '../../../shared/openapi/api-envelope';
+import { CategoryDetails, CategoryItem } from '../responses/category.response';
 
 /**
  * Lê o filtro `kind` da lista pública. Um valor desconhecido responde 400 em
@@ -51,7 +57,10 @@ export class CategoriesController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Criar categoria' })
   @ApiBody({ type: CreateCategoryDto })
-  @ApiResponse({ status: 201, description: 'Categoria criada com sucesso.' })
+  @ApiData(CategoryItem, {
+    status: 201,
+    description: 'Categoria criada com sucesso.',
+  })
   @ApiResponse({ status: 400, description: 'Dados inválidos.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   create(@CurrentUser() admin: { id: string }, @Body() dto: CreateCategoryDto) {
@@ -67,7 +76,7 @@ export class CategoriesController {
     description:
       'Filtra por tipo. EQUIPMENT inclui EQUIPMENT+BOTH; SERVICE inclui SERVICE+BOTH.',
   })
-  @ApiResponse({ status: 200, description: 'Categorias obtidas com sucesso.' })
+  @ApiDataList(CategoryItem, { description: 'Categorias obtidas com sucesso.' })
   findAll(@Query('kind', KIND_FILTER) kind?: CategoryKind) {
     return this.categoriesService.findAll({ kind });
   }
@@ -81,7 +90,7 @@ export class CategoriesController {
     description:
       'Traz também as categorias desactivadas, que a lista pública esconde. É daqui que o painel as mostra para se poderem reactivar.',
   })
-  @ApiResponse({ status: 200, description: 'Categorias obtidas com sucesso.' })
+  @ApiDataList(CategoryItem, { description: 'Categorias obtidas com sucesso.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   findAllForAdmin() {
     return this.categoriesService.findAllForAdmin();
@@ -90,7 +99,7 @@ export class CategoriesController {
   @Get(':id')
   @ApiOperation({ summary: 'Obter categoria ativa por ID' })
   @ApiParam({ name: 'id', description: 'ID da categoria' })
-  @ApiResponse({ status: 200, description: 'Categoria obtida com sucesso.' })
+  @ApiData(CategoryDetails, { description: 'Categoria obtida com sucesso.' })
   @ApiResponse({ status: 404, description: 'Categoria não encontrada.' })
   findOne(@Param('id') id: string) {
     return this.categoriesService.findOne(id);
@@ -107,8 +116,7 @@ export class CategoriesController {
   })
   @ApiParam({ name: 'id', description: 'ID da categoria' })
   @ApiBody({ type: UpdateCategoryDto })
-  @ApiResponse({
-    status: 200,
+  @ApiData(CategoryDetails, {
     description: 'Categoria atualizada com sucesso.',
   })
   @ApiResponse({ status: 400, description: 'Dados inválidos.' })
@@ -128,7 +136,7 @@ export class CategoriesController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Remover categoria (desativação lógica)' })
   @ApiParam({ name: 'id', description: 'ID da categoria' })
-  @ApiResponse({ status: 200, description: 'Categoria removida com sucesso.' })
+  @ApiMessage({ description: 'Categoria removida com sucesso.' })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Categoria não encontrada.' })

@@ -1,3 +1,7 @@
+import { ServiceQuoteStatus, ServiceRequestStatus } from '@prisma/client';
+
+import { ServiceQuoteItem } from '../responses/service-flow.response';
+
 type ServiceQuoteEntity = {
   id: string;
   requestId: string;
@@ -7,7 +11,7 @@ type ServiceQuoteEntity = {
   totalAmount: unknown;
   estimatedDays: number;
   message: string | null;
-  status: string;
+  status: ServiceQuoteStatus;
   expiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -21,7 +25,7 @@ type ServiceQuoteEntity = {
     clientId: string;
     description: string;
     isUrgent: boolean;
-    status: string;
+    status: ServiceRequestStatus;
     serviceId: string;
   };
 };
@@ -32,7 +36,7 @@ function toNumber(value: unknown): number | null {
 }
 
 export class ServiceQuotePresenter {
-  static toItem(quote: ServiceQuoteEntity) {
+  static toItem(quote: ServiceQuoteEntity): ServiceQuoteItem {
     return {
       id: quote.id,
       requestId: quote.requestId,

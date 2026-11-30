@@ -30,6 +30,8 @@ import { CreateBookingDto } from '../dto/create-booking.dto';
 import { FindBookingsQueryDto } from '../dto/find-bookings-query.dto';
 import { UpdateBookingStatusDto } from '../dto/update-booking-status.dto';
 import { BookingsService } from '../services/bookings.service';
+import { ApiData, ApiPage } from '../../../shared/openapi/api-envelope';
+import { BookingDetails, BookingListItem } from '../responses/booking.response';
 
 @ApiTags('Bookings')
 @Controller('bookings')
@@ -54,7 +56,10 @@ export class BookingsController {
     description: 'UUID único por tentativa de criação (TTL 24h).',
   })
   @ApiBody({ type: CreateBookingDto })
-  @ApiResponse({ status: 201, description: 'Reserva criada com sucesso.' })
+  @ApiData(BookingListItem, {
+    status: 201,
+    description: 'Reserva criada com sucesso.',
+  })
   @ApiResponse({
     status: 400,
     description: 'Dados inválidos ou Idempotency-Key ausente.',
@@ -80,7 +85,7 @@ export class BookingsController {
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 10 })
   @ApiQuery({ name: 'status', required: false, example: 'PENDING' })
-  @ApiResponse({ status: 200, description: 'Reservas obtidas com sucesso.' })
+  @ApiPage(BookingListItem, { description: 'Reservas obtidas com sucesso.' })
   findMyBookings(
     @CurrentUser() user: { id: string },
     @Query() query: FindBookingsQueryDto,
@@ -98,8 +103,7 @@ export class BookingsController {
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 10 })
   @ApiQuery({ name: 'status', required: false, example: 'CONFIRMED' })
-  @ApiResponse({
-    status: 200,
+  @ApiPage(BookingListItem, {
     description: 'Reservas do proprietário obtidas com sucesso.',
   })
   findOwnerBookings(
@@ -115,7 +119,7 @@ export class BookingsController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Obter reserva por ID' })
   @ApiParam({ name: 'id', description: 'ID da reserva' })
-  @ApiResponse({ status: 200, description: 'Reserva obtida com sucesso.' })
+  @ApiData(BookingDetails, { description: 'Reserva obtida com sucesso.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Reserva não encontrada.' })
   findOne(@CurrentUser() user: { id: string }, @Param('id') id: string) {
@@ -128,7 +132,7 @@ export class BookingsController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Confirmar reserva' })
   @ApiParam({ name: 'id', description: 'ID da reserva' })
-  @ApiResponse({ status: 200, description: 'Reserva confirmada com sucesso.' })
+  @ApiData(BookingListItem, { description: 'Reserva confirmada com sucesso.' })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Reserva não encontrada.' })
@@ -146,8 +150,7 @@ export class BookingsController {
       'O provider confirma que o equipamento foi devolvido em boas condições: a reserva conclui e o depósito é devolvido ao cliente. Para reclamar o depósito por dano, usar POST /disputes/deposit-claim dentro da janela de reclamação.',
   })
   @ApiParam({ name: 'id', description: 'ID da reserva' })
-  @ApiResponse({
-    status: 200,
+  @ApiData(BookingListItem, {
     description: 'Devolução confirmada e reserva concluída.',
   })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
@@ -164,7 +167,7 @@ export class BookingsController {
     deprecated: true,
   })
   @ApiParam({ name: 'id', description: 'ID da reserva' })
-  @ApiResponse({ status: 200, description: 'Reserva concluída com sucesso.' })
+  @ApiData(BookingListItem, { description: 'Reserva concluída com sucesso.' })
   complete(@CurrentUser() user: { id: string }, @Param('id') id: string) {
     return this.bookingsService.complete(user.id, id);
   }
@@ -176,7 +179,7 @@ export class BookingsController {
   @ApiOperation({ summary: 'Cancelar reserva' })
   @ApiParam({ name: 'id', description: 'ID da reserva' })
   @ApiBody({ type: UpdateBookingStatusDto })
-  @ApiResponse({ status: 200, description: 'Reserva cancelada com sucesso.' })
+  @ApiData(BookingListItem, { description: 'Reserva cancelada com sucesso.' })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Reserva não encontrada.' })

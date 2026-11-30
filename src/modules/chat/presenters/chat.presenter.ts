@@ -1,3 +1,5 @@
+import { ChatMessage, ConversationItem } from '../responses/chat.response';
+
 type ConversationEntity = {
   id: string;
   clientId: string;
@@ -26,7 +28,10 @@ type MessageEntity = {
 };
 
 export class ChatPresenter {
-  static toConversation(conv: ConversationEntity, currentUserId: string) {
+  static toConversation(
+    conv: ConversationEntity,
+    currentUserId: string,
+  ): ConversationItem {
     const other = conv.clientId === currentUserId ? conv.owner : conv.client;
     const subject = conv.equipment ?? conv.service ?? null;
 
@@ -49,7 +54,7 @@ export class ChatPresenter {
     };
   }
 
-  static toMessage(msg: MessageEntity) {
+  static toMessage(msg: MessageEntity): ChatMessage {
     return {
       id: msg.id,
       conversationId: msg.conversationId,

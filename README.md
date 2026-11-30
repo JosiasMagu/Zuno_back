@@ -52,6 +52,8 @@ npm run start:dev
 
 A API fica em `http://localhost:3000/api/v1`. O Swagger em `http://localhost:3000/docs`.
 
+O contrato da API esta em `docs/openapi.json`. Gera-se do codigo com `npm run openapi:export` e o CI falha se o ficheiro nao bater com o codigo.
+
 ---
 
 ## Comandos uteis

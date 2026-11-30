@@ -1,14 +1,17 @@
+import { PayoutKind, PayoutStatus } from '@prisma/client';
+
 import { payoutNeedsApproval } from '../money-controls';
 import type { PayoutControls } from '../money-controls';
+import { PayoutListItem } from '../responses/payout.response';
 
 type PayoutEntity = {
   id: string;
   paymentId: string;
   recipientId: string;
-  kind: string;
+  kind: PayoutKind;
   amount: unknown;
   msisdn: string | null;
-  status: string;
+  status: PayoutStatus;
   mpesaReference: string | null;
   executedById: string | null;
   executedAt: Date | null;
@@ -36,7 +39,10 @@ export class PayoutPresenter {
    * Com os controlos (listagem do admin), diz também se o payout espera por
    * aprovação para sair pelo fornecedor.
    */
-  static toListItem(payout: PayoutEntity, controls?: PayoutControls) {
+  static toListItem(
+    payout: PayoutEntity,
+    controls?: PayoutControls,
+  ): PayoutListItem {
     return {
       id: payout.id,
       paymentId: payout.paymentId,

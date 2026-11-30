@@ -5,6 +5,8 @@ import {
   ServiceBookingStatus,
 } from '@prisma/client';
 
+import type { ReconciliationFinding } from './responses/reconciliation.response';
+
 /** O que pode não bater certo num pagamento. */
 export enum ReconciliationCheck {
   /** O ledger não registou a entrada do valor cobrado, ou registou-a sem o dinheiro ter entrado. */
@@ -43,13 +45,6 @@ export interface PaymentSnapshot {
   };
   /** Soma dos payouts de cada lado, em qualquer estado. */
   payouts: { toClient: number; toProvider: number };
-}
-
-export interface ReconciliationFinding {
-  paymentId: string;
-  receiptNumber: string;
-  check: ReconciliationCheck;
-  detail: string;
 }
 
 /** Estados em que uma reserva de equipamento pode estar para cada estado do pagamento. */

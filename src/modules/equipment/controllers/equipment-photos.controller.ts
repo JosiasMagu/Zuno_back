@@ -25,6 +25,15 @@ import { MAX_IMAGE_BYTES } from '../../../shared/cloudinary/cloudinary.service';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { EquipmentPhotosService } from '../services/equipment-photos.service';
+import {
+  ApiData,
+  ApiDataList,
+  ApiMessage,
+} from '../../../shared/openapi/api-envelope';
+import {
+  PrimaryPhoto,
+  UploadedPhoto,
+} from '../../../shared/moderation/listing.response';
 
 @ApiTags('Equipment Photos')
 @Controller('equipment/:equipmentId/photos')
@@ -37,7 +46,7 @@ export class EquipmentPhotosController {
   @Get()
   @ApiOperation({ summary: 'Listar fotos de um equipamento' })
   @ApiParam({ name: 'equipmentId', description: 'ID do equipamento' })
-  @ApiResponse({ status: 200, description: 'Fotos obtidas com sucesso.' })
+  @ApiDataList(UploadedPhoto, { description: 'Fotos obtidas com sucesso.' })
   @ApiResponse({ status: 404, description: 'Equipamento não encontrado.' })
   listPhotos(@Param('equipmentId') equipmentId: string) {
     return this.photosService.listPhotos(equipmentId);
@@ -74,7 +83,10 @@ export class EquipmentPhotosController {
       required: ['photo'],
     },
   })
-  @ApiResponse({ status: 201, description: 'Foto adicionada com sucesso.' })
+  @ApiData(UploadedPhoto, {
+    status: 201,
+    description: 'Foto adicionada com sucesso.',
+  })
   @ApiResponse({
     status: 400,
     description: 'Ficheiro inválido ou limite atingido.',
@@ -119,7 +131,10 @@ export class EquipmentPhotosController {
       required: ['photos'],
     },
   })
-  @ApiResponse({ status: 201, description: 'Fotos adicionadas com sucesso.' })
+  @ApiDataList(UploadedPhoto, {
+    status: 201,
+    description: 'Fotos adicionadas com sucesso.',
+  })
   @ApiResponse({
     status: 400,
     description: 'Ficheiros inválidos ou limite atingido.',
@@ -145,8 +160,7 @@ export class EquipmentPhotosController {
   })
   @ApiParam({ name: 'equipmentId', description: 'ID do equipamento' })
   @ApiParam({ name: 'photoId', description: 'ID da foto' })
-  @ApiResponse({
-    status: 200,
+  @ApiData(PrimaryPhoto, {
     description: 'Foto principal definida com sucesso.',
   })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
@@ -174,7 +188,7 @@ export class EquipmentPhotosController {
   })
   @ApiParam({ name: 'equipmentId', description: 'ID do equipamento' })
   @ApiParam({ name: 'photoId', description: 'ID da foto' })
-  @ApiResponse({ status: 200, description: 'Foto removida com sucesso.' })
+  @ApiMessage({ description: 'Foto removida com sucesso.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({
     status: 404,

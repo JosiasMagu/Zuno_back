@@ -12,7 +12,6 @@ import {
   ApiBody,
   ApiOperation,
   ApiParam,
-  ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 
@@ -20,6 +19,11 @@ import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CreateServiceQuoteDto } from '../dto/create-service-quote.dto';
 import { ServiceQuotesService } from '../services/service-quotes.service';
+import { ApiData, ApiDataList } from '../../../shared/openapi/api-envelope';
+import {
+  QuoteAcceptanceResult,
+  ServiceQuoteItem,
+} from '../responses/service-flow.response';
 
 @ApiTags('Service Quotes')
 @Controller()
@@ -32,7 +36,10 @@ export class ServiceQuotesController {
   @ApiOperation({ summary: 'Enviar orçamento para um pedido' })
   @ApiParam({ name: 'id', description: 'ID do pedido' })
   @ApiBody({ type: CreateServiceQuoteDto })
-  @ApiResponse({ status: 201, description: 'Orçamento enviado com sucesso.' })
+  @ApiData(ServiceQuoteItem, {
+    status: 201,
+    description: 'Orçamento enviado com sucesso.',
+  })
   createQuote(
     @CurrentUser() user: { id: string },
     @Param('id') requestId: string,
@@ -44,7 +51,9 @@ export class ServiceQuotesController {
   @Get('service-quotes/received')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Orçamentos recebidos (cliente)' })
-  @ApiResponse({ status: 200, description: 'Orçamentos obtidos com sucesso.' })
+  @ApiDataList(ServiceQuoteItem, {
+    description: 'Orçamentos obtidos com sucesso.',
+  })
   findReceived(@CurrentUser() user: { id: string }) {
     return this.quotesService.findReceived(user.id);
   }
@@ -52,7 +61,9 @@ export class ServiceQuotesController {
   @Get('service-quotes/sent')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Orçamentos enviados (provider)' })
-  @ApiResponse({ status: 200, description: 'Orçamentos obtidos com sucesso.' })
+  @ApiDataList(ServiceQuoteItem, {
+    description: 'Orçamentos obtidos com sucesso.',
+  })
   findSent(@CurrentUser() user: { id: string }) {
     return this.quotesService.findSent(user.id);
   }
@@ -61,7 +72,9 @@ export class ServiceQuotesController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Aceitar orçamento (cliente)' })
   @ApiParam({ name: 'id' })
-  @ApiResponse({ status: 200, description: 'Orçamento aceite com sucesso.' })
+  @ApiData(QuoteAcceptanceResult, {
+    description: 'Orçamento aceite com sucesso.',
+  })
   accept(@CurrentUser() user: { id: string }, @Param('id') id: string) {
     return this.quotesService.accept(user.id, id);
   }
@@ -70,7 +83,7 @@ export class ServiceQuotesController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Rejeitar orçamento (cliente)' })
   @ApiParam({ name: 'id' })
-  @ApiResponse({ status: 200, description: 'Orçamento rejeitado.' })
+  @ApiData(ServiceQuoteItem, { description: 'Orçamento rejeitado.' })
   reject(@CurrentUser() user: { id: string }, @Param('id') id: string) {
     return this.quotesService.reject(user.id, id);
   }
@@ -79,7 +92,7 @@ export class ServiceQuotesController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Retirar orçamento (provider)' })
   @ApiParam({ name: 'id' })
-  @ApiResponse({ status: 200, description: 'Orçamento retirado.' })
+  @ApiData(ServiceQuoteItem, { description: 'Orçamento retirado.' })
   withdraw(@CurrentUser() user: { id: string }, @Param('id') id: string) {
     return this.quotesService.withdraw(user.id, id);
   }

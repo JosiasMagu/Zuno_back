@@ -1,3 +1,18 @@
+import {
+  BookingStatus,
+  DepositStatus,
+  DisputeStatus,
+  PaymentMethod,
+  PaymentStatus,
+  ServiceBookingStatus,
+} from '@prisma/client';
+
+import {
+  DeclaredPayment,
+  PaymentAwaitingConfirmation,
+  PaymentDetails,
+  PaymentListItem,
+} from '../responses/payment.response';
 import { CollectionPresenter } from './collection.presenter';
 
 type PaymentListEntity = {
@@ -12,16 +27,16 @@ type PaymentListEntity = {
   totalCharged: unknown;
   ownerPayout: unknown;
   currency: string;
-  method: string;
+  method: PaymentMethod;
   mpesaReference: string | null;
-  status: string;
+  status: PaymentStatus;
   heldAt: Date | null;
   /** Quando o cliente declarou que pagou. Null se ainda não declarou. */
   declaredAt?: Date | null;
   releasedAt: Date | null;
   refundedAt: Date | null;
   refundAmount: unknown;
-  depositStatus?: string;
+  depositStatus?: DepositStatus;
   depositReleasedAt: Date | null;
   depositHeldAmount: unknown;
   receiptNumber: string;
@@ -31,11 +46,11 @@ type PaymentListEntity = {
     id: string;
     startDate: Date;
     endDate: Date;
-    status: string;
+    status: BookingStatus;
   } | null;
   serviceBooking?: {
     id: string;
-    status: string;
+    status: ServiceBookingStatus;
     scheduledFor: Date | null;
   } | null;
   client?: {
@@ -56,12 +71,12 @@ type PaymentDetailsEntity = PaymentListEntity & {
     startDate: Date;
     endDate: Date;
     totalDays: number;
-    status: string;
+    status: BookingStatus;
     deliveryAddress: string | null;
     clientNote: string | null;
   } | null;
   /** A disputa mais recente da reserva, quando a consulta a traz. */
-  disputes?: { id: string; status: string }[];
+  disputes?: { id: string; status: DisputeStatus }[];
   /** A cobrança mais recente no telemóvel, quando a consulta a traz. */
   providerOperations?: Parameters<typeof CollectionPresenter.toItem>[0][];
 };
@@ -72,7 +87,7 @@ function toNumber(value: unknown): number | null {
 }
 
 export class PaymentPresenter {
-  static toListItem(payment: PaymentListEntity) {
+  static toListItem(payment: PaymentListEntity): PaymentListItem {
     return {
       id: payment.id,
       bookingId: payment.bookingId,
@@ -140,7 +155,7 @@ export class PaymentPresenter {
       booking: { expiresAt: Date | null } | null;
       serviceBooking: { expiresAt: Date | null } | null;
     },
-  ) {
+  ): DeclaredPayment {
     const reservation = payment.booking ?? payment.serviceBooking;
 
     return {
@@ -164,7 +179,7 @@ export class PaymentPresenter {
     booking: { id: string; expiresAt: Date | null } | null;
     serviceBooking: { id: string; expiresAt: Date | null } | null;
     client: { id: string; name: string; phone: string };
-  }) {
+  }): PaymentAwaitingConfirmation {
     const reservation = payment.booking ?? payment.serviceBooking;
 
     return {
@@ -192,7 +207,7 @@ export class PaymentPresenter {
   static toDetails(
     payment: PaymentDetailsEntity,
     viewer: { seesPayerNumber: boolean },
-  ) {
+  ): PaymentDetails {
     const [lastCollection] = payment.providerOperations ?? [];
     const collection = lastCollection
       ? CollectionPresenter.toItem(lastCollection)

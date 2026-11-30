@@ -30,6 +30,8 @@ import {
   RegisterUnallocatedDto,
 } from '../dto/unallocated-funds.dto';
 import { UnallocatedFundsService } from '../services/unallocated-funds.service';
+import { ApiData, ApiPage } from '../../../shared/openapi/api-envelope';
+import { UnallocatedFundsItem } from '../responses/payout.response';
 
 /**
  * Dinheiro que entrou na conta da plataforma sem fechar nenhum pagamento:
@@ -49,7 +51,7 @@ export class UnallocatedFundsController {
     summary: '[ADMIN] Dinheiro por atribuir',
     description: 'Do mais antigo para o mais recente. Filtra por status.',
   })
-  @ApiResponse({ status: 200, description: 'Lista obtida.' })
+  @ApiPage(UnallocatedFundsItem, { description: 'Lista obtida.' })
   list(
     @CurrentUser() user: { id: string },
     @Query() query: FindUnallocatedQueryDto,
@@ -65,7 +67,7 @@ export class UnallocatedFundsController {
       'Por exemplo, um cliente que pagou menos do que o total. Recusa uma referência que já fecha um pagamento ou que já está registada.',
   })
   @ApiBody({ type: RegisterUnallocatedDto })
-  @ApiResponse({ status: 201, description: 'Registado.' })
+  @ApiData(UnallocatedFundsItem, { status: 201, description: 'Registado.' })
   @ApiResponse({ status: 409, description: 'Referência já registada.' })
   register(
     @CurrentUser() user: { id: string },
@@ -82,7 +84,7 @@ export class UnallocatedFundsController {
   })
   @ApiParam({ name: 'id' })
   @ApiBody({ type: MarkUnallocatedReturnedDto })
-  @ApiResponse({ status: 200, description: 'Devolução registada.' })
+  @ApiData(UnallocatedFundsItem, { description: 'Devolução registada.' })
   @ApiResponse({ status: 400, description: 'Já devolvido ou em devolução.' })
   @ApiResponse({ status: 409, description: 'Referência já usada.' })
   markReturned(
@@ -102,7 +104,9 @@ export class UnallocatedFundsController {
       'Envia o valor de volta ao número que pagou. Só com um fornecedor que envia dinheiro (PAYOUT_TRANSFER_UNAVAILABLE no modo manual).',
   })
   @ApiParam({ name: 'id' })
-  @ApiResponse({ status: 200, description: 'Devolução enviada ou pedida.' })
+  @ApiData(UnallocatedFundsItem, {
+    description: 'Devolução enviada ou pedida.',
+  })
   @ApiResponse({ status: 400, description: 'Envio desligado ou já tratado.' })
   returnViaProvider(
     @CurrentUser() user: { id: string },

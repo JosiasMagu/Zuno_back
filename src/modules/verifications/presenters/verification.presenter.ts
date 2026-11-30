@@ -1,4 +1,9 @@
-import { VerificationStatus, DocumentType } from '@prisma/client';
+import { DocumentType, UserRole, VerificationStatus } from '@prisma/client';
+
+import {
+  VerificationAdminItem,
+  VerificationSummary,
+} from '../responses/verification.response';
 
 type VerificationEntity = {
   id: string;
@@ -14,7 +19,7 @@ type VerificationEntity = {
     id: string;
     name: string;
     phone?: string;
-    role: string;
+    role: UserRole;
   };
 };
 
@@ -23,7 +28,7 @@ type VerificationEntity = {
  * `GET /verifications/:id/documents`, com endereços que expiram.
  */
 export class VerificationPresenter {
-  static toOwnSummary(v: VerificationEntity) {
+  static toOwnSummary(v: VerificationEntity): VerificationSummary {
     return {
       id: v.id,
       status: v.status,
@@ -34,7 +39,7 @@ export class VerificationPresenter {
     };
   }
 
-  static toAdminItem(v: VerificationEntity) {
+  static toAdminItem(v: VerificationEntity): VerificationAdminItem {
     return {
       id: v.id,
       userId: v.userId,

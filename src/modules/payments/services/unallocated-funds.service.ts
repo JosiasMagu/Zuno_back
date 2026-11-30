@@ -34,6 +34,7 @@ import {
 } from '../providers/payment-provider';
 import type { PaymentProvider } from '../providers/payment-provider';
 import { toProviderResponse } from '../providers/provider-response';
+import { UnallocatedFundsItem } from '../responses/payout.response';
 
 /** Dinheiro por atribuir, a registar dentro da transacção de quem o encontrou. */
 export interface UnallocatedEntry {
@@ -496,7 +497,7 @@ export class UnallocatedFundsService {
     returnReference: string | null;
     returnedAt: Date | null;
     createdAt: Date;
-  }) {
+  }): UnallocatedFundsItem {
     return {
       id: funds.id,
       provider: funds.provider,

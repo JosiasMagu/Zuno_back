@@ -34,6 +34,8 @@ import { UpdateUserDto } from '../dto/update-user.dto';
 import { SavePushTokenDto } from '../dto/save-push-token.dto';
 import { SuspendUserDto } from '../dto/suspend-user.dto';
 import { UsersService } from '../services/users.service';
+import { ApiData, ApiMessage } from '../../../shared/openapi/api-envelope';
+import { MyProfile, PublicProfile } from '../responses/user.response';
 
 @ApiTags('Users')
 @Controller('users')
@@ -44,7 +46,7 @@ export class UsersController {
   @Get('me')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Obter perfil do utilizador autenticado' })
-  @ApiResponse({ status: 200, description: 'Perfil obtido com sucesso.' })
+  @ApiData(MyProfile, { description: 'Perfil obtido com sucesso.' })
   @ApiResponse({ status: 401, description: 'Não autenticado.' })
   getMe(@CurrentUser() user: { id: string }) {
     return this.usersService.getMe(user.id);
@@ -55,7 +57,7 @@ export class UsersController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Atualizar perfil do utilizador autenticado' })
   @ApiBody({ type: UpdateUserDto })
-  @ApiResponse({ status: 200, description: 'Perfil atualizado com sucesso.' })
+  @ApiData(MyProfile, { description: 'Perfil atualizado com sucesso.' })
   @ApiResponse({ status: 400, description: 'Dados inválidos.' })
   @ApiResponse({ status: 401, description: 'Não autenticado.' })
   updateMe(@CurrentUser() user: { id: string }, @Body() dto: UpdateUserDto) {
@@ -81,7 +83,10 @@ export class UsersController {
   @UseInterceptors(
     FileInterceptor('photo', { limits: { fileSize: MAX_IMAGE_BYTES } }),
   )
-  @ApiResponse({ status: 201, description: 'Foto de perfil actualizada.' })
+  @ApiData(MyProfile, {
+    status: 201,
+    description: 'Foto de perfil actualizada.',
+  })
   @ApiResponse({ status: 400, description: 'Ficheiro inválido.' })
   setAvatar(
     @CurrentUser() user: { id: string },
@@ -100,10 +105,7 @@ export class UsersController {
       'Exige a password actual da conta. Fica em auditoria e o dono é avisado por push.',
   })
   @ApiBody({ type: ChangePayoutNumberDto })
-  @ApiResponse({
-    status: 200,
-    description: 'Número de recebimento actualizado.',
-  })
+  @ApiData(MyProfile, { description: 'Número de recebimento actualizado.' })
   @ApiResponse({
     status: 400,
     description: 'Número inválido ou password actual incorrecta.',
@@ -125,7 +127,7 @@ export class UsersController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Guardar token push do dispositivo' })
   @ApiBody({ type: SavePushTokenDto })
-  @ApiResponse({ status: 201, description: 'Token guardado com sucesso.' })
+  @ApiMessage({ status: 201, description: 'Token guardado com sucesso.' })
   @ApiResponse({ status: 401, description: 'Não autenticado.' })
   savePushToken(
     @CurrentUser() user: { id: string },
@@ -137,10 +139,7 @@ export class UsersController {
   @Get(':id')
   @ApiOperation({ summary: 'Obter perfil público de um utilizador por ID' })
   @ApiParam({ name: 'id', description: 'ID do utilizador' })
-  @ApiResponse({
-    status: 200,
-    description: 'Perfil público obtido com sucesso.',
-  })
+  @ApiData(PublicProfile, { description: 'Perfil público obtido com sucesso.' })
   @ApiResponse({ status: 404, description: 'Utilizador não encontrado.' })
   getPublicProfile(@Param('id') id: string) {
     return this.usersService.getPublicProfile(id);
@@ -159,7 +158,7 @@ export class UsersController {
   })
   @ApiParam({ name: 'id', description: 'ID do utilizador a suspender' })
   @ApiBody({ type: SuspendUserDto })
-  @ApiResponse({ status: 200, description: 'Utilizador suspenso com sucesso.' })
+  @ApiMessage({ description: 'Utilizador suspenso com sucesso.' })
   @ApiResponse({
     status: 400,
     description: 'Já suspenso, conta admin, ou auto-suspensão.',
@@ -183,10 +182,7 @@ export class UsersController {
     description: 'Restaura isActive=true.',
   })
   @ApiParam({ name: 'id', description: 'ID do utilizador a reactivar' })
-  @ApiResponse({
-    status: 200,
-    description: 'Utilizador reactivado com sucesso.',
-  })
+  @ApiMessage({ description: 'Utilizador reactivado com sucesso.' })
   @ApiResponse({ status: 400, description: 'Utilizador já está activo.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Utilizador não encontrado.' })

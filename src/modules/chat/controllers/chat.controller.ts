@@ -28,6 +28,14 @@ import {
 import { ChatGateway } from '../gateways/chat.gateway';
 import { ChatPresenter } from '../presenters/chat.presenter';
 import { ChatService } from '../services/chat.service';
+import { ApiData, ApiPage } from '../../../shared/openapi/api-envelope';
+import {
+  ChatMessage,
+  ConversationItem,
+  ConversationThread,
+  StartedConversation,
+  UnreadCount,
+} from '../responses/chat.response';
 
 @ApiTags('Chat')
 @Controller('chat')
@@ -53,7 +61,10 @@ export class ChatController {
       'de conversas novas por conta (429).',
   })
   @ApiBody({ type: StartConversationDto })
-  @ApiResponse({ status: 201, description: 'Conversa iniciada com sucesso.' })
+  @ApiData(StartedConversation, {
+    status: 201,
+    description: 'Conversa iniciada com sucesso.',
+  })
   @ApiResponse({ status: 400, description: 'Dados inválidos.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Anúncio não encontrado.' })
@@ -78,7 +89,7 @@ export class ChatController {
       'As conversas do utilizador, da mais recente para a mais antiga, ' +
       'paginadas (30 por omissão, 100 no máximo). Cada uma traz unreadCount.',
   })
-  @ApiResponse({ status: 200, description: 'Conversas obtidas com sucesso.' })
+  @ApiPage(ConversationItem, { description: 'Conversas obtidas com sucesso.' })
   findMyConversations(
     @CurrentUser() user: { id: string },
     @Query() query: FindConversationsQueryDto,
@@ -96,7 +107,7 @@ export class ChatController {
       'Ficam lidas as mensagens do outro até à mais recente desta página.',
   })
   @ApiParam({ name: 'id', description: 'ID da conversa' })
-  @ApiResponse({ status: 200, description: 'Conversa obtida com sucesso.' })
+  @ApiData(ConversationThread, { description: 'Conversa obtida com sucesso.' })
   @ApiResponse({ status: 403, description: 'Sem acesso a esta conversa.' })
   @ApiResponse({ status: 404, description: 'Conversa não encontrada.' })
   findConversation(
@@ -118,7 +129,10 @@ export class ChatController {
   })
   @ApiParam({ name: 'id', description: 'ID da conversa' })
   @ApiBody({ type: SendMessageDto })
-  @ApiResponse({ status: 201, description: 'Mensagem enviada com sucesso.' })
+  @ApiData(ChatMessage, {
+    status: 201,
+    description: 'Mensagem enviada com sucesso.',
+  })
   @ApiResponse({ status: 403, description: 'Sem acesso a esta conversa.' })
   @ApiResponse({ status: 404, description: 'Conversa não encontrada.' })
   @ApiResponse({ status: 429, description: 'Mensagens a mais num minuto.' })
@@ -150,7 +164,7 @@ export class ChatController {
     description:
       'Usado pelo front para o badge de notificação no ícone do chat.',
   })
-  @ApiResponse({ status: 200, description: 'Contagem obtida com sucesso.' })
+  @ApiData(UnreadCount, { description: 'Contagem obtida com sucesso.' })
   countUnread(@CurrentUser() user: { id: string }) {
     return this.chatService.countUnread(user.id);
   }

@@ -1,5 +1,7 @@
 import { Prisma, ProviderOperationStatus } from '@prisma/client';
 
+import { PaymentCollection } from '../responses/payment.response';
+
 const IN_PROGRESS: ProviderOperationStatus[] = [
   ProviderOperationStatus.REQUESTED,
   ProviderOperationStatus.PENDING,
@@ -23,7 +25,7 @@ type CollectionEntity = {
  * confirmação no telemóvel), se passou, ou porque falhou.
  */
 export class CollectionPresenter {
-  static toItem(operation: CollectionEntity) {
+  static toItem(operation: CollectionEntity): PaymentCollection {
     return {
       id: operation.id,
       provider: operation.provider,

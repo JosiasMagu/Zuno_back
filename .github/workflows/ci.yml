@@ -79,6 +79,12 @@ jobs:
       - name: Build
         run: npm run build
 
+      # O contrato da API (docs/openapi.json) sai do codigo compilado. Este
+      # passo falha se uma rota ficar sem o formato da resposta ou se o
+      # ficheiro no repositorio nao bater com o codigo.
+      - name: Check API contract is up to date
+        run: npm run openapi:check
+
       - name: Apply migrations to test DB
         run: npx prisma migrate deploy
 

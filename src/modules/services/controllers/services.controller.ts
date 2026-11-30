@@ -35,6 +35,17 @@ import { RejectServiceDto } from '../dto/reject-service.dto';
 import { UpdateServiceDto } from '../dto/update-service.dto';
 import { FindMyListingsQueryDto } from '../../equipment/dto/find-my-listings-query.dto';
 import { ServicesService } from '../services/services.service';
+import {
+  ApiData,
+  ApiMessage,
+  ApiPage,
+} from '../../../shared/openapi/api-envelope';
+import {
+  ServiceDetails,
+  ServiceListItem,
+  ServiceProviderDetails,
+  ServiceProviderListingItem,
+} from '../responses/service.response';
 
 @ApiTags('Services')
 @Controller('services')
@@ -52,7 +63,10 @@ export class ServicesController {
     description: 'Cria um serviço. Fica em PENDING_REVIEW até o ADMIN aprovar.',
   })
   @ApiBody({ type: CreateServiceDto })
-  @ApiResponse({ status: 201, description: 'Serviço criado com sucesso.' })
+  @ApiData(ServiceProviderListingItem, {
+    status: 201,
+    description: 'Serviço criado com sucesso.',
+  })
   @ApiResponse({ status: 400, description: 'Dados inválidos.' })
   @ApiResponse({ status: 401, description: 'Não autenticado.' })
   create(@CurrentUser() user: { id: string }, @Body() dto: CreateServiceDto) {
@@ -81,7 +95,7 @@ export class ServicesController {
     enum: ServiceSortBy,
     example: ServiceSortBy.NEWEST,
   })
-  @ApiResponse({ status: 200, description: 'Serviços obtidos com sucesso.' })
+  @ApiPage(ServiceListItem, { description: 'Serviços obtidos com sucesso.' })
   findAll(@Query() query: FindServicesQueryDto) {
     return this.servicesService.findAll(query);
   }
@@ -98,7 +112,9 @@ export class ServicesController {
   })
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 50 })
-  @ApiResponse({ status: 200, description: 'Serviços obtidos com sucesso.' })
+  @ApiPage(ServiceProviderListingItem, {
+    description: 'Serviços obtidos com sucesso.',
+  })
   @ApiResponse({ status: 401, description: 'Não autenticado.' })
   findMyListings(
     @CurrentUser() user: { id: string },
@@ -116,7 +132,9 @@ export class ServicesController {
       'O anúncio como o provider o vê, em qualquer estado menos removido, com o motivo quando foi rejeitado. O ADMIN vê qualquer um.',
   })
   @ApiParam({ name: 'id', description: 'ID do serviço' })
-  @ApiResponse({ status: 200, description: 'Serviço obtido com sucesso.' })
+  @ApiData(ServiceProviderDetails, {
+    description: 'Serviço obtido com sucesso.',
+  })
   @ApiResponse({ status: 403, description: 'O anúncio é de outra conta.' })
   @ApiResponse({ status: 404, description: 'Serviço não encontrado.' })
   findMine(@CurrentUser() user: { id: string }, @Param('id') id: string) {
@@ -136,8 +154,7 @@ export class ServicesController {
   })
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 50 })
-  @ApiResponse({
-    status: 200,
+  @ApiPage(ServiceProviderListingItem, {
     description: 'Serviços pendentes obtidos com sucesso.',
   })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
@@ -158,7 +175,7 @@ export class ServicesController {
       'Público: só serviços activos. Com a sessão do provider ou de um admin, um anúncio em revisão ou rejeitado responde como em `me/listings/:id`.',
   })
   @ApiParam({ name: 'id' })
-  @ApiResponse({ status: 200, description: 'Serviço obtido com sucesso.' })
+  @ApiData(ServiceDetails, { description: 'Serviço obtido com sucesso.' })
   @ApiResponse({ status: 401, description: 'Token inválido ou expirado.' })
   @ApiResponse({ status: 404, description: 'Serviço não encontrado.' })
   findOne(@Param('id') id: string, @CurrentUser() viewer?: { id: string }) {
@@ -173,7 +190,9 @@ export class ServicesController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: '[ADMIN] Aprovar serviço' })
   @ApiParam({ name: 'id' })
-  @ApiResponse({ status: 200, description: 'Serviço aprovado com sucesso.' })
+  @ApiData(ServiceProviderListingItem, {
+    description: 'Serviço aprovado com sucesso.',
+  })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Serviço não encontrado.' })
   approve(@CurrentUser() user: { id: string }, @Param('id') id: string) {
@@ -189,7 +208,7 @@ export class ServicesController {
   @ApiOperation({ summary: '[ADMIN] Rejeitar serviço' })
   @ApiParam({ name: 'id' })
   @ApiBody({ type: RejectServiceDto })
-  @ApiResponse({ status: 200, description: 'Serviço rejeitado.' })
+  @ApiData(ServiceProviderListingItem, { description: 'Serviço rejeitado.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Serviço não encontrado.' })
   reject(
@@ -207,8 +226,7 @@ export class ServicesController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Alternar disponibilidade do serviço' })
   @ApiParam({ name: 'id' })
-  @ApiResponse({
-    status: 200,
+  @ApiData(ServiceProviderListingItem, {
     description: 'Disponibilidade alterada com sucesso.',
   })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
@@ -228,7 +246,9 @@ export class ServicesController {
   @ApiOperation({ summary: 'Actualizar serviço' })
   @ApiParam({ name: 'id' })
   @ApiBody({ type: UpdateServiceDto })
-  @ApiResponse({ status: 200, description: 'Serviço atualizado com sucesso.' })
+  @ApiData(ServiceProviderListingItem, {
+    description: 'Serviço atualizado com sucesso.',
+  })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Serviço não encontrado.' })
   update(
@@ -246,7 +266,7 @@ export class ServicesController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Remover serviço (soft delete)' })
   @ApiParam({ name: 'id' })
-  @ApiResponse({ status: 200, description: 'Serviço removido com sucesso.' })
+  @ApiMessage({ description: 'Serviço removido com sucesso.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Serviço não encontrado.' })
   remove(@CurrentUser() user: { id: string }, @Param('id') id: string) {

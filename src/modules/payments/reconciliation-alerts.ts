@@ -3,6 +3,7 @@ import {
   PAYOUT_STALE_HOURS,
   UNALLOCATED_FUNDS_ALERT_HOURS,
 } from '../../shared/constants/policy';
+import type { ReconciliationAlert } from './responses/reconciliation.response';
 
 /**
  * O que está parado tempo demais à espera de alguém. Ao contrário de uma
@@ -18,15 +19,6 @@ export enum ReconciliationAlertKind {
   PAYOUT_FAILED = 'PAYOUT_FAILED',
   /** Dinheiro por atribuir continua por devolver a quem pagou. */
   UNALLOCATED_OPEN = 'UNALLOCATED_OPEN',
-}
-
-export interface ReconciliationAlert {
-  kind: ReconciliationAlertKind;
-  targetType: 'ProviderOperation' | 'Payout' | 'UnallocatedFunds';
-  targetId: string;
-  since: Date;
-  amount: number;
-  detail: string;
 }
 
 const HOUR_MS = 60 * 60 * 1000;
