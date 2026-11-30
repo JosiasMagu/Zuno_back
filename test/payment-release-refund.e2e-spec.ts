@@ -129,7 +129,8 @@ describe('Payment release and refund E2E', () => {
       expect(response.status).toBe(200);
       const payment = await readPayment(paymentId);
       expect(payment.depositStatus).toBe('NONE');
-      expect(payment.depositReleasedAt).not.toBeNull();
+      // Sem caução, não há data de devolução da caução.
+      expect(payment.depositReleasedAt).toBeNull();
     });
 
     it('lets an admin release on behalf of the client', async () => {

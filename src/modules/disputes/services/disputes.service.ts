@@ -13,10 +13,7 @@ import {
   DisputeReason,
   DisputeStatus,
   DisputeType,
-  LedgerDirection,
-  LedgerParty,
   PaymentStatus,
-  PayoutKind,
   Prisma,
   ServiceBookingStatus,
   UserRole,
@@ -50,9 +47,7 @@ import { processDue } from '../../../shared/scheduling/process-due';
 import { depositClaimDeadline } from '../../bookings/booking-deadlines';
 import { assertNotPartyToPayment } from '../../payments/money-controls';
 import { RENTAL_PAID_OUT_STATUSES } from '../../payments/payment-states';
-import { EscrowRefundService } from '../../payments/services/escrow-refund.service';
-import { LedgerService } from '../../payments/services/ledger.service';
-import { PayoutsService } from '../../payments/services/payouts.service';
+import { EscrowService } from '../../payments/services/escrow.service';
 import { ClaimDepositDto } from '../dto/claim-deposit.dto';
 import { CreateDisputeDto } from '../dto/create-dispute.dto';
 import { FindDisputesQueryDto } from '../dto/find-disputes-query.dto';
@@ -191,9 +186,7 @@ export class DisputesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly metrics: MetricsService,
-    private readonly ledger: LedgerService,
-    private readonly payouts: PayoutsService,
-    private readonly escrowRefunds: EscrowRefundService,
+    private readonly escrow: EscrowService,
     private readonly config: ConfigService,
     private readonly notifier: DisputeNotifier,
   ) {}
@@ -1259,18 +1252,6 @@ export class DisputesService {
     }
   }
 
-  /** Devolve uma função que constrói saídas do ledger para este pagamento e este actor. */
-  private outflowFor(paymentId: string, actorId: string) {
-    return (party: LedgerParty, amount: number, reason: string) => ({
-      paymentId,
-      direction: LedgerDirection.OUTFLOW,
-      party,
-      amount,
-      reason,
-      actorId,
-    });
-  }
-
   /**
    * O cliente ganha a disputa do pagamento: recebe de volta tudo o que
    * pagou (rental, taxa e depósito).
@@ -1280,7 +1261,7 @@ export class DisputesService {
     payment: ResolutionPayment,
     actorId: string,
   ) {
-    await this.escrowRefunds.refundInFull(tx, payment, {
+    await this.escrow.refundInFull(tx, payment, {
       actorId,
       reason: 'Reembolso total por disputa resolvida a favor do cliente.',
     });
@@ -1292,31 +1273,10 @@ export class DisputesService {
     payment: ResolutionPayment,
     actorId: string,
   ) {
-    const outflow = this.outflowFor(payment.id, actorId);
-    const depositAmount = roundMoney(Number(payment.depositAmount));
-
-    await this.ledger.record(
-      tx,
-      outflow(
-        LedgerParty.CLIENT,
-        depositAmount,
+    await this.escrow.returnDeposit(tx, payment, {
+      actorId,
+      reason:
         'Depósito devolvido ao cliente por disputa resolvida a seu favor.',
-      ),
-    );
-
-    await this.payouts.createPending(tx, {
-      paymentId: payment.id,
-      recipientId: payment.clientId,
-      kind: PayoutKind.DEPOSIT_RETURN,
-      amount: depositAmount,
-    });
-
-    await tx.payment.update({
-      where: { id: payment.id },
-      data: {
-        depositStatus: DepositStatus.RETURNED,
-        depositReleasedAt: new Date(),
-      },
     });
   }
 
@@ -1330,43 +1290,13 @@ export class DisputesService {
     payment: ResolutionPayment,
     actorId: string,
   ) {
-    const outflow = this.outflowFor(payment.id, actorId);
-    const providerPayout = roundMoney(Number(payment.ownerPayout ?? 0));
-    const depositAmount = roundMoney(Number(payment.depositAmount ?? 0));
-    const platformTake = roundMoney(
-      Number(payment.totalCharged) - depositAmount - providerPayout,
-    );
-
-    await this.ledger.record(
-      tx,
-      outflow(
-        LedgerParty.PROVIDER,
-        providerPayout,
-        'Rental liberado ao provider por disputa resolvida a seu favor.',
-      ),
-    );
-
-    if (platformTake > 0) {
-      await this.ledger.record(
-        tx,
-        outflow(
-          LedgerParty.PLATFORM,
-          platformTake,
-          'Platform fee retida na resolução da disputa.',
-        ),
-      );
-    }
-
-    await this.payouts.createPending(tx, {
-      paymentId: payment.id,
-      recipientId: payment.ownerId,
-      kind: PayoutKind.PROVIDER_PAYOUT,
-      amount: providerPayout,
-    });
-
-    await tx.payment.update({
-      where: { id: payment.id },
-      data: { status: PaymentStatus.RELEASED, releasedAt: new Date() },
+    await this.escrow.release(tx, payment, {
+      actorId,
+      reasons: {
+        provider:
+          'Rental liberado ao provider por disputa resolvida a seu favor.',
+        platform: 'Platform fee retida na resolução da disputa.',
+      },
     });
   }
 
@@ -1376,31 +1306,10 @@ export class DisputesService {
     payment: ResolutionPayment,
     actorId: string,
   ) {
-    const outflow = this.outflowFor(payment.id, actorId);
-    const depositAmount = roundMoney(Number(payment.depositAmount));
-
-    await this.ledger.record(
-      tx,
-      outflow(
-        LedgerParty.PROVIDER,
-        depositAmount,
+    await this.escrow.awardDeposit(tx, payment, {
+      actorId,
+      reason:
         'Depósito atribuído ao provider por disputa de dano resolvida a seu favor.',
-      ),
-    );
-
-    await this.payouts.createPending(tx, {
-      paymentId: payment.id,
-      recipientId: payment.ownerId,
-      kind: PayoutKind.DEPOSIT_CLAIM,
-      amount: depositAmount,
-    });
-
-    await tx.payment.update({
-      where: { id: payment.id },
-      data: {
-        depositStatus: DepositStatus.CLAIMED,
-        depositReleasedAt: new Date(),
-      },
     });
   }
 
@@ -1440,80 +1349,29 @@ export class DisputesService {
     payment: ResolutionPayment,
     resolution: PartialResolution,
   ): Promise<number> {
-    const split = this.splitRental(payment, resolution.refundPercent);
-    const { refundAmount, providerPayout } = split;
-
-    await this.recordRentalSplit(tx, payment, split, resolution);
-    await this.createRentalSplitPayouts(tx, payment, split);
-
-    await tx.payment.update({
-      where: { id: payment.id },
-      data: {
-        status: PaymentStatus.PARTIALLY_REFUNDED,
-        refundedAt: new Date(),
-        releasedAt: new Date(),
-        refundAmount,
-        ownerPayout: providerPayout,
-      },
-    });
-
-    return refundAmount;
-  }
-
-  private async recordRentalSplit(
-    tx: Prisma.TransactionClient,
-    payment: ResolutionPayment,
-    split: RentalSplit,
-    resolution: PartialResolution,
-  ) {
-    const { refundAmount, providerPayout, platformRetained } = split;
     const { refundPercent, actorId } = resolution;
-    const outflow = this.outflowFor(payment.id, actorId);
+    const split = this.splitRental(payment, refundPercent);
 
-    await this.ledger.recordMany(tx, [
-      outflow(
-        LedgerParty.CLIENT,
-        refundAmount,
-        `Reembolso parcial de ${refundPercent}% do rental por disputa.`,
-      ),
-      ...(providerPayout > 0
-        ? [
-            outflow(
-              LedgerParty.PROVIDER,
-              providerPayout,
-              'Rental remanescente liberado ao provider na resolução parcial.',
-            ),
-          ]
-        : []),
-      ...(platformRetained > 0
-        ? [
-            outflow(
-              LedgerParty.PLATFORM,
-              platformRetained,
-              'Platform fee retida na resolução parcial.',
-            ),
-          ]
-        : []),
-    ]);
-  }
+    await this.escrow.splitRental(
+      tx,
+      payment,
+      {
+        toClient: split.refundAmount,
+        toProvider: split.providerPayout,
+        toPlatform: split.platformRetained,
+      },
+      {
+        actorId,
+        reasons: {
+          client: `Reembolso parcial de ${refundPercent}% do rental por disputa.`,
+          provider:
+            'Rental remanescente liberado ao provider na resolução parcial.',
+          platform: 'Platform fee retida na resolução parcial.',
+        },
+      },
+    );
 
-  private async createRentalSplitPayouts(
-    tx: Prisma.TransactionClient,
-    payment: ResolutionPayment,
-    split: RentalSplit,
-  ) {
-    await this.payouts.createPending(tx, {
-      paymentId: payment.id,
-      recipientId: payment.clientId,
-      kind: PayoutKind.CLIENT_REFUND,
-      amount: split.refundAmount,
-    });
-    await this.payouts.createPending(tx, {
-      paymentId: payment.id,
-      recipientId: payment.ownerId,
-      kind: PayoutKind.PROVIDER_PAYOUT,
-      amount: split.providerPayout,
-    });
+    return split.refundAmount;
   }
 
   /**
@@ -1527,56 +1385,22 @@ export class DisputesService {
     resolution: PartialResolution,
   ): Promise<number> {
     const { refundPercent, actorId } = resolution;
-    const outflow = this.outflowFor(payment.id, actorId);
     const depositAmount = roundMoney(Number(payment.depositAmount));
     const clientPart = percentOf(depositAmount, refundPercent);
     const providerPart = roundMoney(depositAmount - clientPart);
 
-    await this.ledger.recordMany(tx, [
-      ...(clientPart > 0
-        ? [
-            outflow(
-              LedgerParty.CLIENT,
-              clientPart,
-              `Parte do depósito (${refundPercent}%) devolvida ao cliente.`,
-            ),
-          ]
-        : []),
-      ...(providerPart > 0
-        ? [
-            outflow(
-              LedgerParty.PROVIDER,
-              providerPart,
-              'Parte do depósito atribuída ao provider por dano.',
-            ),
-          ]
-        : []),
-    ]);
-
-    if (clientPart > 0) {
-      await this.payouts.createPending(tx, {
-        paymentId: payment.id,
-        recipientId: payment.clientId,
-        kind: PayoutKind.DEPOSIT_RETURN,
-        amount: clientPart,
-      });
-    }
-    if (providerPart > 0) {
-      await this.payouts.createPending(tx, {
-        paymentId: payment.id,
-        recipientId: payment.ownerId,
-        kind: PayoutKind.DEPOSIT_CLAIM,
-        amount: providerPart,
-      });
-    }
-
-    await tx.payment.update({
-      where: { id: payment.id },
-      data: {
-        depositStatus: DepositStatus.SPLIT,
-        depositReleasedAt: new Date(),
+    await this.escrow.splitDeposit(
+      tx,
+      payment,
+      { toClient: clientPart, toProvider: providerPart },
+      {
+        actorId,
+        reasons: {
+          client: `Parte do depósito (${refundPercent}%) devolvida ao cliente.`,
+          provider: 'Parte do depósito atribuída ao provider por dano.',
+        },
       },
-    });
+    );
 
     return clientPart;
   }

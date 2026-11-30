@@ -29,7 +29,7 @@ import {
   txOf,
 } from '../../../shared/db/prisma-transaction.testing';
 import { CollectionsService } from './collections.service';
-import { EscrowRefundService } from './escrow-refund.service';
+import { EscrowService } from './escrow.service';
 import { LedgerService } from './ledger.service';
 import { PaymentNotifier } from './payment-notifier.service';
 import { PaymentsService } from './payments.service';
@@ -37,11 +37,7 @@ import { PayoutsService } from './payouts.service';
 
 const auditMock = { record: jest.fn() };
 const metricsMock = { businessEvents: { inc: jest.fn() } };
-const ledgerMock = {
-  record: jest.fn(),
-  recordMany: jest.fn(),
-  balance: jest.fn(),
-};
+const ledgerMock = { record: jest.fn(), balance: jest.fn() };
 const payoutsMock = { createPending: jest.fn() };
 const notifierMock = {
   held: jest.fn(),
@@ -179,6 +175,7 @@ const makePrisma = () => ({
     count: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
+    updateMany: jest.fn(),
   },
   $transaction: jest.fn(),
 });
@@ -201,7 +198,7 @@ describe('PaymentsService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PaymentsService,
-        EscrowRefundService,
+        EscrowService,
         { provide: PrismaService, useValue: prisma },
         { provide: AuditService, useValue: auditMock },
         { provide: MetricsService, useValue: metricsMock },
@@ -759,7 +756,9 @@ describe('PaymentsService', () => {
       prisma.user.findUnique.mockResolvedValue(makeUser(userId, role));
       prisma.booking.update.mockResolvedValue({});
       prisma.serviceBooking.update.mockResolvedValue({});
-      prisma.payment.update.mockResolvedValue(releasedPayment());
+      prisma.payment.update.mockResolvedValue({});
+      // O que o release devolve é o pagamento relido depois da libertação.
+      prisma.payment.findUniqueOrThrow.mockResolvedValue(releasedPayment());
       runTransaction();
     };
 
@@ -811,7 +810,7 @@ describe('PaymentsService', () => {
       expect(updateCall.data).not.toHaveProperty('depositReleasedAt');
     });
 
-    it('sem depósito, o depositStatus passa a NONE com depositReleasedAt', async () => {
+    it('sem depósito, o release também não mexe nos campos da caução', async () => {
       setupHappyPath({
         fresh: freshHeld({
           depositAmount: new Prisma.Decimal(0),
@@ -822,8 +821,10 @@ describe('PaymentsService', () => {
       await service.release(CLIENT_ID, PAYMENT_ID);
 
       const updateCall = prisma.payment.update.mock.calls[0][0];
-      expect(updateCall.data.depositStatus).toBe(DepositStatus.NONE);
-      expect(updateCall.data.depositReleasedAt).toBeInstanceOf(Date);
+      expect(updateCall.data).toEqual({
+        status: PaymentStatus.RELEASED,
+        releasedAt: expect.any(Date) as Date,
+      });
     });
 
     // CRÍTICO: valores exactos dos movimentos contabilísticos.
@@ -913,7 +914,7 @@ describe('PaymentsService', () => {
       });
     });
 
-    it('em serviços: serviceBooking vai para COMPLETED e depositStatus fica NONE', async () => {
+    it('em serviços: serviceBooking vai para COMPLETED e o pagamento fica RELEASED', async () => {
       setupHappyPath({
         payment: makePayment({
           status: PaymentStatus.HELD,
@@ -942,7 +943,7 @@ describe('PaymentsService', () => {
       expect(sbUpdate.data.completedAt).toBeInstanceOf(Date);
 
       const updateCall = prisma.payment.update.mock.calls[0][0];
-      expect(updateCall.data.depositStatus).toBe(DepositStatus.NONE);
+      expect(updateCall.data.status).toBe(PaymentStatus.RELEASED);
     });
 
     it('em serviços: fica a data em que o provider deu o serviço por concluído', async () => {
@@ -1301,7 +1302,7 @@ describe('PaymentsService', () => {
             depositStatus: DepositStatus.NONE,
           }),
         );
-        prisma.payment.update.mockResolvedValue(
+        prisma.payment.findUniqueOrThrow.mockResolvedValue(
           makePayment({ status: PaymentStatus.FAILED, refundAmount: null }),
         );
       });
@@ -1322,8 +1323,11 @@ describe('PaymentsService', () => {
       it('deixa o pagamento FAILED, sem valor nem data de reembolso', async () => {
         await service.refund(ADMIN_ID, PAYMENT_ID);
 
-        const updateCall = prisma.payment.update.mock.calls[0][0];
-        expect(updateCall.data).toEqual({ status: PaymentStatus.FAILED });
+        expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+          where: { id: PAYMENT_ID, status: PaymentStatus.PENDING },
+          data: { status: PaymentStatus.FAILED },
+        });
+        expect(prisma.payment.update).not.toHaveBeenCalled();
       });
 
       it('regista em auditoria que não havia dinheiro a devolver', async () => {
@@ -1571,7 +1575,8 @@ describe('PaymentsService', () => {
         .mockResolvedValue([]);
       prisma.payment.findUnique.mockResolvedValue(freshHeld());
       prisma.booking.update.mockResolvedValue({});
-      prisma.payment.update.mockResolvedValue(
+      prisma.payment.update.mockResolvedValue({});
+      prisma.payment.findUniqueOrThrow.mockResolvedValue(
         makePayment({
           status: PaymentStatus.RELEASED,
           ownerPayout: new Prisma.Decimal(1800),
@@ -1658,7 +1663,7 @@ describe('PaymentsService', () => {
         status: ServiceBookingStatus.COMPLETED,
         completedAt,
       });
-      prisma.payment.update.mockResolvedValue(
+      prisma.payment.findUniqueOrThrow.mockResolvedValue(
         makePayment({
           status: PaymentStatus.RELEASED,
           ownerPayout: new Prisma.Decimal(1800),

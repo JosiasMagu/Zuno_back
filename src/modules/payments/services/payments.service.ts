@@ -9,12 +9,8 @@ import {
   AuditAction,
   Booking,
   BookingStatus,
-  DepositStatus,
-  LedgerDirection,
-  LedgerParty,
   PaymentMethod,
   PaymentStatus,
-  PayoutKind,
   Prisma,
   ServiceBookingStatus,
   UserRole,
@@ -30,7 +26,6 @@ import { calculateProviderPayout } from '../../../shared/constants/fees';
 import {
   AUTO_RELEASE_REMINDER_HOURS,
   DELIVERY_AUTO_RELEASE_DAYS,
-  roundMoney,
   SERVICE_AUTO_RELEASE_DAYS,
 } from '../../../shared/constants/policy';
 import { PrismaService } from '../../../shared/db/prisma.service';
@@ -50,10 +45,8 @@ import { FindPaymentsQueryDto } from '../dto/find-payments-query.dto';
 import { assertNotPartyToPayment, assertNotPayee } from '../money-controls';
 import { PaymentPresenter } from '../presenters/payment.presenter';
 import { CollectionsService } from './collections.service';
-import { EscrowRefundService } from './escrow-refund.service';
-import { LedgerService } from './ledger.service';
+import { EscrowService } from './escrow.service';
 import { PaymentNotifier } from './payment-notifier.service';
-import { PayoutsService } from './payouts.service';
 
 /** Quantos pagamentos o auto-release trata de cada vez. */
 const JOB_BATCH_SIZE = 50;
@@ -112,9 +105,7 @@ export class PaymentsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly metrics: MetricsService,
-    private readonly ledger: LedgerService,
-    private readonly payouts: PayoutsService,
-    private readonly escrowRefunds: EscrowRefundService,
+    private readonly escrow: EscrowService,
     private readonly notifier: PaymentNotifier,
     private readonly collections: CollectionsService,
   ) {}
@@ -854,7 +845,7 @@ export class PaymentsService {
 
   /**
    * Libera o pagamento dentro da transacção: relê o estado, marca a entrega
-   * na reserva, regista as saídas do escrow e cria o payout do provider.
+   * na reserva e pede a libertação ao cofre.
    */
   private async applyRelease(
     tx: Prisma.TransactionClient,
@@ -877,81 +868,21 @@ export class PaymentsService {
 
     await this.markReservationDelivered(tx, bookingId, serviceBookingId);
 
-    const providerPayout = roundMoney(Number(fresh.ownerPayout ?? 0));
-    const depositAmount = roundMoney(Number(fresh.depositAmount ?? 0));
-
-    await this.payProviderFromEscrow(tx, {
-      paymentId,
-      providerId: fresh.ownerId,
-      providerPayout,
-      platformTake: roundMoney(
-        Number(fresh.totalCharged) - depositAmount - providerPayout,
-      ),
-      actorId,
-    });
-
-    // Num aluguer com depósito, este continua retido até à devolução do
-    // equipamento. Nos outros casos nada fica no escrow depois do release.
-    const keepsDepositHeld = bookingId !== null && depositAmount > 0;
-
-    return tx.payment.update({
-      where: { id: paymentId },
-      data: {
-        status: PaymentStatus.RELEASED,
-        releasedAt: new Date(),
-        ...(keepsDepositHeld
-          ? {}
-          : {
-              depositStatus: DepositStatus.NONE,
-              depositReleasedAt: new Date(),
-            }),
-      },
-      include: PAYMENT_WITH_PARTIES_INCLUDE,
-    });
-  }
-
-  /**
-   * Regista no ledger o que sai do escrow no release (a parte do provider e a
-   * da plataforma) e cria o payout pendente do provider.
-   */
-  private async payProviderFromEscrow(
-    tx: Prisma.TransactionClient,
-    payout: {
-      paymentId: string;
-      providerId: string;
-      providerPayout: number;
-      platformTake: number;
-      actorId: string | null;
-    },
-  ) {
-    const { paymentId, providerId, providerPayout, platformTake, actorId } =
-      payout;
-
-    await this.ledger.record(tx, {
-      paymentId,
-      direction: LedgerDirection.OUTFLOW,
-      party: LedgerParty.PROVIDER,
-      amount: providerPayout,
-      reason: 'Rental liberado ao provider após confirmação de entrega.',
-      actorId,
-    });
-
-    if (platformTake > 0) {
-      await this.ledger.record(tx, {
-        paymentId,
-        direction: LedgerDirection.OUTFLOW,
-        party: LedgerParty.PLATFORM,
-        amount: platformTake,
-        reason: 'Platform fee retida na liberação do pagamento.',
+    await this.escrow.release(
+      tx,
+      { ...fresh, id: paymentId },
+      {
         actorId,
-      });
-    }
+        reasons: {
+          provider: 'Rental liberado ao provider após confirmação de entrega.',
+          platform: 'Platform fee retida na liberação do pagamento.',
+        },
+      },
+    );
 
-    await this.payouts.createPending(tx, {
-      paymentId,
-      recipientId: providerId,
-      kind: PayoutKind.PROVIDER_PAYOUT,
-      amount: providerPayout,
+    return tx.payment.findUniqueOrThrow({
+      where: { id: paymentId },
+      include: PAYMENT_WITH_PARTIES_INCLUDE,
     });
   }
 
@@ -1012,8 +943,8 @@ export class PaymentsService {
 
   /**
    * Reembolsa dentro da transacção: relê o estado e cancela a reserva. Se o
-   * dinheiro chegou a entrar no escrow, regista a saída e cria o payout. Se
-   * não chegou, o pagamento fica FAILED e não se regista reembolso nenhum.
+   * dinheiro chegou a entrar no escrow, volta todo ao cliente. Se não
+   * chegou, o pagamento fica FAILED e não se regista reembolso nenhum.
    */
   private async applyRefund(
     tx: Prisma.TransactionClient,
@@ -1037,18 +968,14 @@ export class PaymentsService {
     await this.cancelReservationForRefund(tx, bookingId, serviceBookingId);
 
     if (fresh.status === PaymentStatus.PENDING) {
-      return tx.payment.update({
-        where: { id: paymentId },
-        data: { status: PaymentStatus.FAILED },
-        include: PAYMENT_WITH_PARTIES_INCLUDE,
-      });
+      await this.escrow.failUnpaid(tx, { id: paymentId });
+    } else {
+      await this.escrow.refundInFull(
+        tx,
+        { ...fresh, id: paymentId },
+        { actorId, reason: 'Reembolso total ao cliente.' },
+      );
     }
-
-    await this.escrowRefunds.refundInFull(
-      tx,
-      { ...fresh, id: paymentId },
-      { actorId, reason: 'Reembolso total ao cliente.' },
-    );
 
     return tx.payment.findUniqueOrThrow({
       where: { id: paymentId },

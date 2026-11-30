@@ -36,17 +36,22 @@ import {
 } from '../../../shared/db/prisma-transaction.testing';
 import { ApiException } from '../../../common/exceptions/api.exception';
 import { ErrorCode } from '../../../common/exceptions/error-codes';
-import { EscrowRefundService } from '../../payments/services/escrow-refund.service';
+import { EscrowService } from '../../payments/services/escrow.service';
 import { LedgerService } from '../../payments/services/ledger.service';
 import { PayoutsService } from '../../payments/services/payouts.service';
 
 const auditMock = { record: jest.fn() };
 const metricsMock = { businessEvents: { inc: jest.fn() } };
-const ledgerMock = {
-  record: jest.fn(),
-  recordMany: jest.fn(),
-  balance: jest.fn(),
-};
+const ledgerMock = { record: jest.fn(), balance: jest.fn() };
+
+/** As saídas escritas no ledger, pela ordem em que foram registadas. */
+const recordedOutflows = () =>
+  ledgerMock.record.mock.calls.map(
+    ([, entry]: [unknown, { party: LedgerParty; amount: number }]) => ({
+      party: entry.party,
+      amount: entry.amount,
+    }),
+  );
 const payoutsMock = { createPending: jest.fn() };
 const notifierMock = {
   opened: jest.fn(),
@@ -253,7 +258,7 @@ describe('DisputesService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: AuditService, useValue: auditMock },
         { provide: MetricsService, useValue: metricsMock },
-        EscrowRefundService,
+        EscrowService,
         { provide: LedgerService, useValue: ledgerMock },
         { provide: PayoutsService, useValue: payoutsMock },
         { provide: ConfigService, useValue: configMock },
@@ -2302,10 +2307,10 @@ describe('DisputesService', () => {
 
       // refund = 50% × 1000 = 500; payout = 1000 − 500 − 100 = 400;
       // retido pela plataforma = 1100 − 0 − 500 − 400 = 200.
-      expect(ledgerMock.recordMany).toHaveBeenCalledWith(expect.anything(), [
-        expect.objectContaining({ party: LedgerParty.CLIENT, amount: 500 }),
-        expect.objectContaining({ party: LedgerParty.PROVIDER, amount: 400 }),
-        expect.objectContaining({ party: LedgerParty.PLATFORM, amount: 200 }),
+      expect(recordedOutflows()).toEqual([
+        { party: LedgerParty.CLIENT, amount: 500 },
+        { party: LedgerParty.PROVIDER, amount: 400 },
+        { party: LedgerParty.PLATFORM, amount: 200 },
       ]);
       expect(payoutsMock.createPending).toHaveBeenCalledWith(
         expect.anything(),
@@ -2349,10 +2354,10 @@ describe('DisputesService', () => {
       );
       // rental 1500 → refund 750; payout = 1500 − 750 − 150 = 600;
       // retido = 2650 − 1000 − 750 − 600 = 300. O depósito de 1000 não entra.
-      expect(ledgerMock.recordMany).toHaveBeenCalledWith(expect.anything(), [
-        expect.objectContaining({ party: LedgerParty.CLIENT, amount: 750 }),
-        expect.objectContaining({ party: LedgerParty.PROVIDER, amount: 600 }),
-        expect.objectContaining({ party: LedgerParty.PLATFORM, amount: 300 }),
+      expect(recordedOutflows()).toEqual([
+        { party: LedgerParty.CLIENT, amount: 750 },
+        { party: LedgerParty.PROVIDER, amount: 600 },
+        { party: LedgerParty.PLATFORM, amount: 300 },
       ]);
       expect(payoutsMock.createPending).not.toHaveBeenCalledWith(
         expect.anything(),
@@ -2429,9 +2434,9 @@ describe('DisputesService', () => {
 
       await service.resolvePartial(ADMIN_ID, DISPUTE_ID, { refundPercent: 40 });
 
-      expect(ledgerMock.recordMany).toHaveBeenCalledWith(expect.anything(), [
-        expect.objectContaining({ party: LedgerParty.CLIENT, amount: 400 }),
-        expect.objectContaining({ party: LedgerParty.PROVIDER, amount: 600 }),
+      expect(recordedOutflows()).toEqual([
+        { party: LedgerParty.CLIENT, amount: 400 },
+        { party: LedgerParty.PROVIDER, amount: 600 },
       ]);
       expect(payoutsMock.createPending).toHaveBeenCalledWith(
         expect.anything(),
@@ -2476,7 +2481,7 @@ describe('DisputesService', () => {
       ).rejects.toThrow(
         new BadRequestException('Esta disputa já foi resolvida.'),
       );
-      expect(ledgerMock.recordMany).not.toHaveBeenCalled();
+      expect(ledgerMock.record).not.toHaveBeenCalled();
       expect(prisma.dispute.update).not.toHaveBeenCalled();
     });
   });

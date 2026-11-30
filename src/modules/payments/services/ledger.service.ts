@@ -72,13 +72,6 @@ export class LedgerService {
     });
   }
 
-  /** Regista várias entradas em sequência (mantém a validação da invariante entrada a entrada). */
-  async recordMany(tx: Prisma.TransactionClient, entries: LedgerEntryInput[]) {
-    for (const entry of entries) {
-      await this.record(tx, entry);
-    }
-  }
-
   /** Saldo actual do escrow de um pagamento (entradas − saídas). */
   async balance(tx: Prisma.TransactionClient, paymentId: string) {
     const [inflow, outflow] = await Promise.all([

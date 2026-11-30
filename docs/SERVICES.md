@@ -405,8 +405,8 @@ verificar: se o dinheiro entrou e se o provider já começou.
 - O cancelamento e o fecho do pagamento acontecem na mesma transacção
   serializável (`ServiceBookingsService.cancel`), que relê a reserva e o
   pagamento antes de escrever.
-- O reembolso total é o de `EscrowRefundService`, o mesmo do reembolso pelo
-  admin e do cancelamento de alugueres sem penalização.
+- O reembolso total é o de `EscrowService.refundInFull`, o mesmo do
+  reembolso pelo admin e do cancelamento de alugueres sem penalização.
 - O strike só existe quando havia dinheiro do cliente preso ao compromisso
   que o provider quebrou. Ao terceiro em 90 dias, os anúncios (equipamentos
   e serviços) ficam suspensos 30 dias.

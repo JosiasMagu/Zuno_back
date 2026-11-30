@@ -9,9 +9,6 @@ import { ConfigService } from '@nestjs/config';
 import {
   AuditAction,
   BookingStatus,
-  DepositStatus,
-  LedgerDirection,
-  LedgerParty,
   PaymentStatus,
   Prisma,
   ProviderOperationKind,
@@ -43,7 +40,7 @@ import {
 import type { PaymentProvider } from '../providers/payment-provider';
 import { toProviderResponse } from '../providers/provider-response';
 import { CollectionPresenter } from '../presenters/collection.presenter';
-import { LedgerService } from './ledger.service';
+import { EscrowService } from './escrow.service';
 import { PaymentNotifier } from './payment-notifier.service';
 import { UnallocatedFundsService } from './unallocated-funds.service';
 
@@ -107,7 +104,7 @@ export class CollectionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly ledger: LedgerService,
+    private readonly escrow: EscrowService,
     private readonly notifier: PaymentNotifier,
     private readonly metrics: MetricsService,
     private readonly unallocated: UnallocatedFundsService,
@@ -599,33 +596,11 @@ export class CollectionsService {
       });
     }
 
-    const bySystem = money.actorId === SYSTEM_ACTOR_ID;
-
-    await this.ledger.record(tx, {
-      paymentId: payment.id,
-      direction: LedgerDirection.INFLOW,
-      party: LedgerParty.CLIENT,
+    await this.escrow.hold(tx, payment, {
       amount: expected,
-      reason: bySystem
-        ? 'Pagamento confirmado pelo fornecedor e retido no escrow.'
-        : 'Pagamento confirmado e retido no escrow.',
-      actorId: bySystem ? null : money.actorId,
-    });
-
-    await tx.payment.update({
-      where: { id: payment.id },
-      data: {
-        status: PaymentStatus.HELD,
-        heldAt: new Date(),
-        heldById: money.actorId,
-        mpesaReference: money.providerReference,
-        payerMsisdn: money.payerMsisdn,
-        receivedAmount: expected,
-        depositStatus:
-          Number(payment.depositAmount) > 0
-            ? DepositStatus.HELD
-            : DepositStatus.NONE,
-      },
+      confirmedBy: money.actorId,
+      providerReference: money.providerReference,
+      payerMsisdn: money.payerMsisdn,
     });
   }
 

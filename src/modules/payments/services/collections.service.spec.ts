@@ -28,8 +28,10 @@ import {
 import { MetricsService } from '../../../shared/metrics/metrics.service';
 import { ManualPaymentProvider } from '../providers/manual.provider';
 import { CollectionsService, ConfirmedMoney } from './collections.service';
+import { EscrowService } from './escrow.service';
 import { LedgerService } from './ledger.service';
 import { PaymentNotifier } from './payment-notifier.service';
+import { PayoutsService } from './payouts.service';
 import { UnallocatedFundsService } from './unallocated-funds.service';
 
 const ADMIN_ID = 'admin-uuid-001';
@@ -112,7 +114,11 @@ describe('CollectionsService', () => {
     service = new CollectionsService(
       prisma as unknown as PrismaService,
       auditMock as unknown as AuditService,
-      ledgerMock as unknown as LedgerService,
+      // O cofre é o verdadeiro: a entrada só precisa do ledger.
+      new EscrowService(
+        ledgerMock as unknown as LedgerService,
+        {} as PayoutsService,
+      ),
       notifierMock as unknown as PaymentNotifier,
       metricsMock as unknown as MetricsService,
       unallocatedMock as unknown as UnallocatedFundsService,

@@ -11,10 +11,7 @@ import {
   DepositStatus,
   Equipment,
   EquipmentStatus,
-  LedgerDirection,
-  LedgerParty,
   PaymentStatus,
-  PayoutKind,
   Prisma,
   UserRole,
 } from '@prisma/client';
@@ -50,11 +47,9 @@ import { processDue } from '../../../shared/scheduling/process-due';
 import { issueProviderStrike } from '../../../shared/strikes/provider-strikes';
 import {
   CancelledPaymentOutcome,
-  EscrowRefundService,
-} from '../../payments/services/escrow-refund.service';
+  EscrowService,
+} from '../../payments/services/escrow.service';
 import { RENTAL_PAID_OUT_STATUSES } from '../../payments/payment-states';
-import { LedgerService } from '../../payments/services/ledger.service';
-import { PayoutsService } from '../../payments/services/payouts.service';
 import { expiryReason } from '../../payments/unpaid-reservation';
 import { paymentDeadline } from '../booking-deadlines';
 import {
@@ -191,9 +186,7 @@ export class BookingsService {
     private readonly prisma: PrismaService,
     private readonly push: PushService,
     private readonly audit: AuditService,
-    private readonly ledger: LedgerService,
-    private readonly payouts: PayoutsService,
-    private readonly escrowRefunds: EscrowRefundService,
+    private readonly escrow: EscrowService,
   ) {}
 
   async create(clientId: string, dto: CreateBookingDto) {
@@ -696,10 +689,7 @@ export class BookingsService {
         return null;
       }
 
-      await tx.payment.updateMany({
-        where: { bookingId, status: PaymentStatus.PENDING },
-        data: { status: PaymentStatus.FAILED },
-      });
+      await this.escrow.failUnpaid(tx, { bookingId });
 
       return { declaredReference: payment?.declaredReference ?? null };
     });
@@ -1171,30 +1161,9 @@ export class BookingsService {
       return;
     }
 
-    const depositAmount = roundMoney(Number(payment.depositAmount));
-
-    await this.ledger.record(tx, {
-      paymentId: payment.id,
-      direction: LedgerDirection.OUTFLOW,
-      party: LedgerParty.CLIENT,
-      amount: depositAmount,
-      reason: 'Depósito devolvido ao cliente após devolução confirmada.',
+    await this.escrow.returnDeposit(tx, payment, {
       actorId,
-    });
-
-    await this.payouts.createPending(tx, {
-      paymentId: payment.id,
-      recipientId: payment.clientId,
-      kind: PayoutKind.DEPOSIT_RETURN,
-      amount: depositAmount,
-    });
-
-    await tx.payment.update({
-      where: { id: payment.id },
-      data: {
-        depositStatus: DepositStatus.RETURNED,
-        depositReleasedAt: new Date(),
-      },
+      reason: 'Depósito devolvido ao cliente após devolução confirmada.',
     });
   }
 
@@ -1332,10 +1301,7 @@ export class BookingsService {
     });
 
     if (payment?.status === PaymentStatus.PENDING) {
-      await tx.payment.update({
-        where: { id: payment.id },
-        data: { status: PaymentStatus.FAILED },
-      });
+      await this.escrow.failUnpaid(tx, { id: payment.id });
       return { paymentOutcome: CancelledPaymentOutcome.VOIDED };
     }
 
@@ -1347,7 +1313,7 @@ export class BookingsService {
 
     // Sem penalização (cliente dentro da janela gratuita, provider ou
     // admin), tudo volta ao cliente, incluindo a taxa da plataforma.
-    await this.escrowRefunds.refundInFull(tx, payment, {
+    await this.escrow.refundInFull(tx, payment, {
       actorId: cancellation.actorId,
       reason: 'Reembolso total por cancelamento da reserva.',
     });
@@ -1368,58 +1334,25 @@ export class BookingsService {
     actorId: string,
   ): Promise<CancellationMoney> {
     const split = this.splitLateCancellation(payment);
-    const { clientRefund, providerCompensation, platformCut } = split;
 
-    await this.ledger.recordMany(tx, [
+    await this.escrow.refundWithRetention(
+      tx,
+      payment,
       {
-        paymentId: payment.id,
-        direction: LedgerDirection.OUTFLOW,
-        party: LedgerParty.CLIENT,
-        amount: clientRefund,
-        reason: `Reembolso de cancelamento tardio (retenção de ${LATE_CANCELLATION_RETENTION_PERCENT}% do rental).`,
-        actorId,
+        toClient: split.clientRefund,
+        toProvider: split.providerCompensation,
+        toPlatform: split.platformCut,
       },
       {
-        paymentId: payment.id,
-        direction: LedgerDirection.OUTFLOW,
-        party: LedgerParty.PROVIDER,
-        amount: providerCompensation,
-        reason: 'Compensação ao provider por cancelamento tardio do cliente.',
         actorId,
+        reasons: {
+          client: `Reembolso de cancelamento tardio (retenção de ${LATE_CANCELLATION_RETENTION_PERCENT}% do rental).`,
+          provider:
+            'Compensação ao provider por cancelamento tardio do cliente.',
+          platform: 'Platform fee sobre a retenção de cancelamento tardio.',
+        },
       },
-      {
-        paymentId: payment.id,
-        direction: LedgerDirection.OUTFLOW,
-        party: LedgerParty.PLATFORM,
-        amount: platformCut,
-        reason: 'Platform fee sobre a retenção de cancelamento tardio.',
-        actorId,
-      },
-    ]);
-
-    await this.payouts.createPending(tx, {
-      paymentId: payment.id,
-      recipientId: payment.clientId,
-      kind: PayoutKind.CLIENT_REFUND,
-      amount: clientRefund,
-    });
-    await this.payouts.createPending(tx, {
-      paymentId: payment.id,
-      recipientId: payment.ownerId,
-      kind: PayoutKind.PROVIDER_PAYOUT,
-      amount: providerCompensation,
-    });
-
-    await tx.payment.update({
-      where: { id: payment.id },
-      data: {
-        status: PaymentStatus.PARTIALLY_REFUNDED,
-        refundedAt: new Date(),
-        refundAmount: clientRefund,
-        ownerPayout: providerCompensation,
-        ...this.depositReturnedIfHeld(payment.depositStatus),
-      },
-    });
+    );
 
     return {
       paymentOutcome: CancelledPaymentOutcome.REFUNDED_WITH_RETENTION,
@@ -1440,12 +1373,6 @@ export class BookingsService {
       providerCompensation: roundMoney(retained - platformCut),
       platformCut,
     };
-  }
-
-  private depositReturnedIfHeld(depositStatus: DepositStatus) {
-    return depositStatus === DepositStatus.HELD
-      ? { depositStatus: DepositStatus.RETURNED, depositReleasedAt: new Date() }
-      : {};
   }
 
   /** Avisa a outra parte: o provider se cancelou o cliente, o cliente nos outros casos. */

@@ -9,7 +9,7 @@ import { paymentProviderFactory } from './providers/provider.factory';
 import { PaymentOperationsScheduler } from './schedulers/payment-operations.scheduler';
 import { ReconciliationScheduler } from './schedulers/reconciliation.scheduler';
 import { CollectionsService } from './services/collections.service';
-import { EscrowRefundService } from './services/escrow-refund.service';
+import { EscrowService } from './services/escrow.service';
 import { LedgerService } from './services/ledger.service';
 import { PaymentDeclarationsService } from './services/payment-declarations.service';
 import { PaymentNotifier } from './services/payment-notifier.service';
@@ -38,7 +38,7 @@ import { UnallocatedFundsService } from './services/unallocated-funds.service';
     PaymentNotifier,
     LedgerService,
     PayoutsService,
-    EscrowRefundService,
+    EscrowService,
     ReconciliationService,
     ReconciliationScheduler,
     CollectionsService,
@@ -48,12 +48,7 @@ import { UnallocatedFundsService } from './services/unallocated-funds.service';
     ProviderEventsService,
     PaymentOperationsScheduler,
   ],
-  exports: [
-    PaymentsService,
-    LedgerService,
-    PayoutsService,
-    EscrowRefundService,
-    ReconciliationService,
-  ],
+  // O ledger e os payouts não saem do módulo: os outros falam com o cofre.
+  exports: [PaymentsService, EscrowService, ReconciliationService],
 })
 export class PaymentsModule {}

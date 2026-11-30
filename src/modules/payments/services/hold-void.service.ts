@@ -6,9 +6,6 @@ import {
 import {
   AuditAction,
   BookingStatus,
-  DepositStatus,
-  LedgerDirection,
-  LedgerParty,
   PaymentStatus,
   Prisma,
   ProviderOperationKind,
@@ -33,7 +30,7 @@ import { OPEN_DISPUTE_SELECT } from '../../../shared/disputes/open-disputes';
 import { paymentDeadline } from '../../bookings/booking-deadlines';
 import { assertNotPartyToPayment } from '../money-controls';
 import { PaymentPresenter } from '../presenters/payment.presenter';
-import { LedgerService } from './ledger.service';
+import { EscrowService } from './escrow.service';
 import { PaymentNotifier } from './payment-notifier.service';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -85,7 +82,7 @@ export class HoldVoidService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly ledger: LedgerService,
+    private readonly escrow: EscrowService,
     private readonly notifier: PaymentNotifier,
   ) {}
 
@@ -149,28 +146,9 @@ export class HoldVoidService {
       }
     }
 
-    await this.ledger.record(tx, {
-      paymentId,
-      direction: LedgerDirection.OUTFLOW,
-      party: LedgerParty.REVERSAL,
-      amount: Number(payment.totalCharged),
-      reason: `Estorno da entrada confirmada por engano: ${reason}`,
+    await this.escrow.voidHold(tx, payment, {
       actorId: adminId,
-    });
-
-    await tx.payment.update({
-      where: { id: paymentId },
-      data: {
-        status: PaymentStatus.PENDING,
-        heldAt: null,
-        heldById: null,
-        mpesaReference: null,
-        payerMsisdn: null,
-        receivedAmount: null,
-        ...(payment.depositStatus === DepositStatus.HELD
-          ? { depositStatus: DepositStatus.NONE }
-          : {}),
-      },
+      reason: `Estorno da entrada confirmada por engano: ${reason}`,
     });
 
     // A operação da confirmação larga a referência, para o pagamento certo

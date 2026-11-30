@@ -154,40 +154,6 @@ describe('LedgerService', () => {
     });
   });
 
-  describe('recordMany', () => {
-    it('checks the balance again before each entry', async () => {
-      // O saldo desce à medida que as saídas são escritas.
-      let written = 0;
-      txMock.ledgerEntry.aggregate.mockImplementation(
-        ({ where }: { where: { direction: LedgerDirection } }) =>
-          Promise.resolve({
-            _sum: {
-              amount: new Prisma.Decimal(
-                where.direction === LedgerDirection.INFLOW ? 1000 : written,
-              ),
-            },
-          }),
-      );
-      txMock.ledgerEntry.create.mockImplementation(
-        ({ data }: { data: { amount: number } }) => {
-          written += data.amount;
-          return Promise.resolve(data);
-        },
-      );
-
-      await expect(
-        ledger.recordMany(tx, [
-          outflow(600, LedgerParty.CLIENT),
-          outflow(300, LedgerParty.PROVIDER),
-          outflow(200, LedgerParty.PLATFORM),
-        ]),
-      ).rejects.toThrow('Invariante do ledger violada');
-
-      // As duas primeiras cabiam; a terceira passava o que entrou.
-      expect(txMock.ledgerEntry.create).toHaveBeenCalledTimes(2);
-    });
-  });
-
   describe('balance', () => {
     it('is what came in minus what went out', async () => {
       givenLedger(9950, 4950);

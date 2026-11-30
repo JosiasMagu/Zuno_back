@@ -31,7 +31,7 @@ import {
   CANCELLATION_FREE_WINDOW_HOURS,
   PROVIDER_STRIKE_LIMIT,
 } from '../../../shared/constants/policy';
-import { EscrowRefundService } from '../../payments/services/escrow-refund.service';
+import { EscrowService } from '../../payments/services/escrow.service';
 import { LedgerService } from '../../payments/services/ledger.service';
 import { PayoutsService } from '../../payments/services/payouts.service';
 
@@ -271,7 +271,7 @@ describe('BookingsService', () => {
   let prisma: ReturnType<typeof makePrismaMock>;
   let push: { send: jest.Mock };
   let audit: { record: jest.Mock };
-  let ledger: { record: jest.Mock; recordMany: jest.Mock; balance: jest.Mock };
+  let ledger: { record: jest.Mock; balance: jest.Mock };
   let payouts: { createPending: jest.Mock };
 
   /**
@@ -291,13 +291,13 @@ describe('BookingsService', () => {
     prisma = makePrismaMock();
     push = { send: jest.fn().mockResolvedValue(undefined) };
     audit = { record: jest.fn() };
-    ledger = { record: jest.fn(), recordMany: jest.fn(), balance: jest.fn() };
+    ledger = { record: jest.fn(), balance: jest.fn() };
     payouts = { createPending: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         BookingsService,
-        EscrowRefundService,
+        EscrowService,
         { provide: PrismaService, useValue: prisma },
         { provide: PushService, useValue: push },
         { provide: AuditService, useValue: audit },
@@ -1297,7 +1297,6 @@ describe('BookingsService', () => {
       expect(result.message).toBe('Reserva cancelada com sucesso.');
       expect(result.data.status).toBe(BookingStatus.CANCELLED);
       expect(ledger.record).not.toHaveBeenCalled();
-      expect(ledger.recordMany).not.toHaveBeenCalled();
       expect(payouts.createPending).not.toHaveBeenCalled();
       expect(prisma.providerStrike.create).not.toHaveBeenCalled();
       expect(audit.record).toHaveBeenCalledWith(
@@ -1393,12 +1392,11 @@ describe('BookingsService', () => {
 
       await service.cancel(CLIENT_ID, BOOKING_ID, {});
 
-      expect(prisma.payment.update).toHaveBeenCalledWith({
-        where: { id: PAYMENT_ID },
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+        where: { id: PAYMENT_ID, status: PaymentStatus.PENDING },
         data: { status: PaymentStatus.FAILED },
       });
       expect(ledger.record).not.toHaveBeenCalled();
-      expect(ledger.recordMany).not.toHaveBeenCalled();
       expect(payouts.createPending).not.toHaveBeenCalled();
     });
 
@@ -1478,7 +1476,6 @@ describe('BookingsService', () => {
         expect(prisma.booking.update).not.toHaveBeenCalled();
         expect(prisma.payment.update).not.toHaveBeenCalled();
         expect(ledger.record).not.toHaveBeenCalled();
-        expect(ledger.recordMany).not.toHaveBeenCalled();
         expect(payouts.createPending).not.toHaveBeenCalled();
       });
 
@@ -1505,8 +1502,8 @@ describe('BookingsService', () => {
 
         await service.cancel(CLIENT_ID, BOOKING_ID, {});
 
-        expect(prisma.payment.update).toHaveBeenCalledWith({
-          where: { id: PAYMENT_ID },
+        expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+          where: { id: PAYMENT_ID, status: PaymentStatus.PENDING },
           data: { status: PaymentStatus.FAILED },
         });
       });
@@ -1566,23 +1563,34 @@ describe('BookingsService', () => {
 
       await service.cancel(CLIENT_ID, BOOKING_ID, {});
 
-      expect(ledger.recordMany).toHaveBeenCalledWith(txOf(prisma), [
+      expect(ledger.record).toHaveBeenCalledTimes(3);
+      expect(ledger.record).toHaveBeenNthCalledWith(
+        1,
+        txOf(prisma),
         expect.objectContaining({
           direction: LedgerDirection.OUTFLOW,
           party: LedgerParty.CLIENT,
           amount: 1300,
         }),
+      );
+      expect(ledger.record).toHaveBeenNthCalledWith(
+        2,
+        txOf(prisma),
         expect.objectContaining({
           direction: LedgerDirection.OUTFLOW,
           party: LedgerParty.PROVIDER,
           amount: 270,
         }),
+      );
+      expect(ledger.record).toHaveBeenNthCalledWith(
+        3,
+        txOf(prisma),
         expect.objectContaining({
           direction: LedgerDirection.OUTFLOW,
           party: LedgerParty.PLATFORM,
           amount: 30,
         }),
-      ]);
+      );
       expect(payouts.createPending).toHaveBeenCalledTimes(2);
       expect(payouts.createPending).toHaveBeenNthCalledWith(1, txOf(prisma), {
         paymentId: PAYMENT_ID,
@@ -1636,7 +1644,8 @@ describe('BookingsService', () => {
 
       await service.cancel(OWNER_ID, BOOKING_ID, {});
 
-      expect(ledger.recordMany).not.toHaveBeenCalled();
+      // Uma só saída: sem retenção, não há parte do provider nem da plataforma.
+      expect(ledger.record).toHaveBeenCalledTimes(1);
       expect(ledger.record).toHaveBeenCalledWith(
         txOf(prisma),
         expect.objectContaining({

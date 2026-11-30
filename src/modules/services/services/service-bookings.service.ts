@@ -30,8 +30,8 @@ import type { CancellingParty } from '../../../shared/bookings/cancelling-party'
 import { issueProviderStrike } from '../../../shared/strikes/provider-strikes';
 import {
   CancelledPaymentOutcome,
-  EscrowRefundService,
-} from '../../payments/services/escrow-refund.service';
+  EscrowService,
+} from '../../payments/services/escrow.service';
 import { expiryReason } from '../../payments/unpaid-reservation';
 import { CancelServiceBookingDto } from '../dto/cancel-service-booking.dto';
 import { FindServiceBookingsQueryDto } from '../dto/find-service-bookings-query.dto';
@@ -88,7 +88,7 @@ export class ServiceBookingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly escrowRefunds: EscrowRefundService,
+    private readonly escrow: EscrowService,
     private readonly notifier: ServiceBookingNotifier,
   ) {}
 
@@ -290,10 +290,7 @@ export class ServiceBookingsService {
         return null;
       }
 
-      await tx.payment.updateMany({
-        where: { serviceBookingId: bookingId, status: PaymentStatus.PENDING },
-        data: { status: PaymentStatus.FAILED },
-      });
+      await this.escrow.failUnpaid(tx, { serviceBookingId: bookingId });
 
       return { declaredReference: payment?.declaredReference ?? null };
     });
@@ -388,7 +385,7 @@ export class ServiceBookingsService {
     this.assertCancellable(fresh, cancellation.party);
 
     const paymentOutcome = fresh.payment
-      ? await this.escrowRefunds.settleCancelled(tx, fresh.payment.id, {
+      ? await this.escrow.settleCancelled(tx, fresh.payment.id, {
           actorId: cancellation.actorId,
           reason: 'Reembolso total por cancelamento do serviço.',
         })

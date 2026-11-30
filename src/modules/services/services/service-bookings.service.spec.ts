@@ -23,8 +23,8 @@ import {
 import { issueProviderStrike } from '../../../shared/strikes/provider-strikes';
 import {
   CancelledPaymentOutcome,
-  EscrowRefundService,
-} from '../../payments/services/escrow-refund.service';
+  EscrowService,
+} from '../../payments/services/escrow.service';
 import {
   UNCONFIRMED_REASON,
   UNPAID_REASON,
@@ -104,7 +104,7 @@ const makePrisma = () => ({
 });
 
 const audit = { record: jest.fn() };
-const escrowRefunds = { settleCancelled: jest.fn() };
+const escrow = { settleCancelled: jest.fn(), failUnpaid: jest.fn() };
 const notifier = {
   started: jest.fn(),
   completed: jest.fn(),
@@ -144,7 +144,7 @@ describe('ServiceBookingsService', () => {
         ServiceBookingsService,
         { provide: PrismaService, useValue: prisma },
         { provide: AuditService, useValue: audit },
-        { provide: EscrowRefundService, useValue: escrowRefunds },
+        { provide: EscrowService, useValue: escrow },
         { provide: ServiceBookingNotifier, useValue: notifier },
       ],
     }).compile();
@@ -364,7 +364,7 @@ describe('ServiceBookingsService', () => {
       prisma.serviceBooking.findUnique
         .mockResolvedValueOnce(PARTIES)
         .mockResolvedValueOnce(fresh);
-      escrowRefunds.settleCancelled.mockResolvedValue(outcome);
+      escrow.settleCancelled.mockResolvedValue(outcome);
       prisma.serviceBooking.update.mockResolvedValue(
         makeBooking({ status: ServiceBookingStatus.CANCELLED }),
       );
@@ -408,7 +408,7 @@ describe('ServiceBookingsService', () => {
           const result = await service.cancel(userId, BOOKING_ID, {});
 
           expect(result.message).toBe('Reserva cancelada com sucesso.');
-          expect(escrowRefunds.settleCancelled).toHaveBeenCalledWith(
+          expect(escrow.settleCancelled).toHaveBeenCalledWith(
             txOf(prisma),
             PAYMENT_ID,
             {
@@ -440,7 +440,7 @@ describe('ServiceBookingsService', () => {
 
         await service.cancel(CLIENT_ID, BOOKING_ID, {});
 
-        expect(escrowRefunds.settleCancelled).not.toHaveBeenCalled();
+        expect(escrow.settleCancelled).not.toHaveBeenCalled();
         expect(auditOf(AuditAction.SERVICE_BOOKING_CANCELLED)).toMatchObject({
           metadata: { paymentOutcome: 'NOTHING_TO_SETTLE' },
         });
@@ -456,7 +456,7 @@ describe('ServiceBookingsService', () => {
         expect(result.message).toBe(
           'Reserva cancelada. O valor pago vai ser devolvido ao cliente.',
         );
-        expect(escrowRefunds.settleCancelled).toHaveBeenCalledTimes(1);
+        expect(escrow.settleCancelled).toHaveBeenCalledTimes(1);
         expect(strikeMock).not.toHaveBeenCalled();
         expect(prisma.serviceBooking.update).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -500,7 +500,7 @@ describe('ServiceBookingsService', () => {
 
         await service.cancel(ADMIN_ID, BOOKING_ID, {});
 
-        expect(escrowRefunds.settleCancelled).toHaveBeenCalledTimes(1);
+        expect(escrow.settleCancelled).toHaveBeenCalledTimes(1);
         expect(strikeMock).not.toHaveBeenCalled();
       });
     });
@@ -515,7 +515,7 @@ describe('ServiceBookingsService', () => {
         await expect(attempt).rejects.toMatchObject({
           response: { errorCode: ErrorCode.SERVICE_BOOKING_IN_PROGRESS },
         });
-        expect(escrowRefunds.settleCancelled).not.toHaveBeenCalled();
+        expect(escrow.settleCancelled).not.toHaveBeenCalled();
         expect(prisma.serviceBooking.update).not.toHaveBeenCalled();
         expect(audit.record).not.toHaveBeenCalled();
       });
@@ -525,7 +525,7 @@ describe('ServiceBookingsService', () => {
 
         await service.cancel(PROVIDER_ID, BOOKING_ID, {});
 
-        expect(escrowRefunds.settleCancelled).toHaveBeenCalledTimes(1);
+        expect(escrow.settleCancelled).toHaveBeenCalledTimes(1);
         expect(strikeMock).toHaveBeenCalledTimes(1);
       });
 
@@ -552,7 +552,7 @@ describe('ServiceBookingsService', () => {
           BadRequestException,
         );
 
-        expect(escrowRefunds.settleCancelled).not.toHaveBeenCalled();
+        expect(escrow.settleCancelled).not.toHaveBeenCalled();
         expect(prisma.serviceBooking.update).not.toHaveBeenCalled();
       });
 
@@ -567,7 +567,7 @@ describe('ServiceBookingsService', () => {
           BadRequestException,
         );
 
-        expect(escrowRefunds.settleCancelled).not.toHaveBeenCalled();
+        expect(escrow.settleCancelled).not.toHaveBeenCalled();
       });
 
       it('responde 404 se a reserva desapareceu entre a leitura e a transacção', async () => {
@@ -639,7 +639,6 @@ describe('ServiceBookingsService', () => {
         declaredReference: null,
       });
       prisma.serviceBooking.updateMany.mockResolvedValue({ count: 1 });
-      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
     };
 
     it('procura reservas por começar, com o prazo vencido e sem dinheiro no escrow', async () => {
@@ -678,9 +677,8 @@ describe('ServiceBookingsService', () => {
           },
         }),
       );
-      expect(prisma.payment.updateMany).toHaveBeenCalledWith({
-        where: { serviceBookingId: BOOKING_ID, status: PaymentStatus.PENDING },
-        data: { status: PaymentStatus.FAILED },
+      expect(escrow.failUnpaid).toHaveBeenCalledWith(txOf(prisma), {
+        serviceBookingId: BOOKING_ID,
       });
       expect(notifier.expired).toHaveBeenCalledWith(BOOKING_ID, false);
     });
@@ -729,7 +727,7 @@ describe('ServiceBookingsService', () => {
 
       await service.expireUnpaid();
 
-      expect(prisma.payment.updateMany).not.toHaveBeenCalled();
+      expect(escrow.failUnpaid).not.toHaveBeenCalled();
       expect(audit.record).not.toHaveBeenCalled();
       expect(notifier.expired).not.toHaveBeenCalled();
     });
