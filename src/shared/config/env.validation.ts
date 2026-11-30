@@ -166,7 +166,7 @@ export class EnvironmentVariables {
   PAYOUT_AUTO_MAX_AMOUNT?: number;
 
   // Com true, quem deu o dinheiro como entrado não aprova nem executa as
-  // saídas desse pagamento.
+  // saídas desse pagamento. Obrigatório em produção.
   @Transform(emptyAsMissing)
   @IsOptional()
   @IsIn(['true', 'false'])
@@ -254,6 +254,13 @@ function findUnsafePaymentSettings(env: EnvironmentVariables): string[] {
   if (provider === 'manual' && !env.PAYMENTS_MANUAL_RECEIVER_NUMBER) {
     problems.push(
       'PAYMENTS_MANUAL_RECEIVER_NUMBER é obrigatório em produção no modo manual, porque é o número para onde os clientes pagam',
+    );
+  }
+
+  // Vale com qualquer fornecedor: um admin pode sempre confirmar à mão.
+  if (env.MONEY_FOUR_EYES !== 'true') {
+    problems.push(
+      'MONEY_FOUR_EYES tem de ser true em produção, porque sem ele o admin que dá um pagamento como recebido também aprova e executa a saída desse dinheiro',
     );
   }
 

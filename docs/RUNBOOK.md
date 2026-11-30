@@ -34,6 +34,7 @@ este endpoint - quando falha, o orquestrador reinicia o container.
 | `LOG_LEVEL` | nao (default info) | debug em alpha, info em prod |
 | `METRICS_TOKEN` | sim, em producao | 32+ chars aleatorios. O scraper envia-o como Bearer para ler `/metrics`. Sem ele a aplicacao nao arranca em producao |
 | `PAYMENTS_MANUAL_RECEIVER_NUMBER` | sim, em producao no modo manual | o numero M-Pesa para onde os clientes pagam. A app mostra-o |
+| `MONEY_FOUR_EYES` | sim, em producao | so aceita `true`. Quem confirma a entrada de um pagamento nao aprova nem executa a saida dele, por isso a operacao precisa de dois admins (ver a seccao 22) |
 | `TRUST_PROXY_HOPS` | nao (default 0) | numero de proxies a frente da API. Atras de nginx ou de um balanceador tem de ser 1 ou mais, senao todos os clientes contam como um so IP no rate limit |
 | `POSTGRES_PASSWORD` | sim, com o docker-compose | password da base que o compose cria. Sem ela o compose recusa arrancar |
 | `DATABASE_POOL_MAX` e afins | nao | limites do pool de ligacoes (ver `.env.example`) |
@@ -180,10 +181,16 @@ WHERE a.action = 'PAYMENT_RELEASED'
   );
 ```
 
-Falhas a escrever no audit log sao logadas mas nao falham a operacao
-financeira (try/catch interno em `AuditService.record`). O registo que nunca
-falha sem a operacao falhar e o ledger: e escrito na mesma transaccao do
-movimento, com o autor e o motivo, e a base nao deixa altera-lo (seccao 17).
+Uma operacao que mexe em dinheiro escreve a sua linha de auditoria na mesma
+transaccao do movimento: se a auditoria falhar, o movimento desfaz-se. Vale
+para a entrada do dinheiro e a sua anulacao, a libertacao (pedida ou
+automatica), o reembolso, o cancelamento de uma reserva paga, a devolucao da
+caucao, as tres resolucoes de disputa e os payouts. As restantes accoes
+(abrir uma disputa, iniciar um pagamento, moderacao, sessoes) escrevem fora
+da transaccao: uma falha fica no log e nao desfaz a operacao (try/catch
+interno em `AuditService.record`). O ledger tambem e escrito na transaccao
+do movimento, com o autor e o motivo, e a base nao deixa altera-lo
+(seccao 17).
 
 ---
 
@@ -527,6 +534,20 @@ codigo ja aplicava. Quem escreve nas tabelas sem passar pelos servicos
   muda. A
   referencia M-Pesa e unica. O valor e o destinatario nao mudam. Nao se apaga.
 
+A migracao `20261130150000_payouts_backed_by_ledger` prende os payouts ao
+ledger, por pagamento e por lado (cliente ou provider):
+
+- um payout so nasce para o cliente ou para o provider desse pagamento,
+  conforme o tipo;
+- os payouts de um lado nunca somam mais do que as saidas que o ledger ja
+  regista para esse lado, por isso a linha do ledger escreve-se primeiro;
+- no fecho da transaccao, as saidas do ledger para um lado e os payouts
+  desse lado somam o mesmo. Uma saida para o cliente ou para o provider sem
+  payout e recusada no COMMIT.
+
+A parte da plataforma e os estornos nao pedem payout. Um tipo de payout novo
+tem de entrar na funcao `zuno_payout_side`, senao a base recusa-o.
+
 Quando um trigger dispara num pedido da aplicacao, a resposta e 500 e o erro
 vai para o Sentry com a mensagem do trigger, que diz o pagamento e a
 transicao recusada. Isso e sempre um defeito no
@@ -856,7 +877,8 @@ cliente paga para `PAYMENTS_MANUAL_RECEIVER_NUMBER` e o admin confirma pelo
 extracto), `simulator` (so desenvolvimento e testes) ou `mpesa` (o adaptador
 ainda nao esta escrito e o arranque recusa-o). Em producao o arranque falha
 com `simulator`, com um fornecedor automatico sem `PAYMENTS_WEBHOOK_SECRET`
-(minimo 32 caracteres) e com `manual` sem `PAYMENTS_MANUAL_RECEIVER_NUMBER`.
+(minimo 32 caracteres), com `manual` sem `PAYMENTS_MANUAL_RECEIVER_NUMBER` e
+sem `MONEY_FOUR_EYES=true`, seja qual for o fornecedor.
 A integracao do M-Pesa esta descrita em `docs/MPESA-INTEGRACAO.md`.
 
 Duas variaveis mexem em quem decide as saidas. `PAYOUT_AUTO_MAX_AMOUNT`
@@ -868,6 +890,13 @@ espera a aprovacao de outro admin, seja qual for o valor. So o dinheiro
 confirmado pelo fornecedor sai sem aprovacao ate ao limite. Sempre, mesmo sem quatro
 olhos: um admin nao confirma, nao reembolsa nem liberta o dinheiro de uma
 reserva em que e parte, e nao aprova nem executa um payout para si proprio.
+
+Em producao os quatro olhos sao obrigatorios, porque um admin pode sempre
+confirmar uma entrada a mao. A operacao precisa por isso de dois admins, de
+duas pessoas: com um so, os payouts do dinheiro que ele confirmou ficam a
+espera e ninguem os pode aprovar nem executar. O segundo admin cria-se como
+na seccao 10. Duas contas da mesma pessoa cumprem a regra na base e anulam
+o controlo.
 
 O `PaymentOperationsScheduler` corre de minuto a minuto e faz tres coisas:
 pergunta ao fornecedor pelas operacoes sem resposta, trata os avisos que

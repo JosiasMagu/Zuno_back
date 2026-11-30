@@ -164,6 +164,9 @@ describe('Money reconciliation E2E', () => {
     });
   });
 
+  // Um payout que o ledger não registou não entra aqui: a base recusa-o à
+  // entrada (ledger-integrity), e essa conferência prova-se em
+  // reconciliation.spec.ts.
   describe('what it catches', () => {
     it('money held in a booking that someone cancelled by hand', async () => {
       const { bookingId, paymentId } = await createHeldBooking(actors, {
@@ -182,30 +185,6 @@ describe('Money reconciliation E2E', () => {
         check: 'RESERVATION_STATE_MISMATCH',
         detail: 'A reserva está CANCELLED com o pagamento HELD.',
       });
-    });
-
-    it('a payout that the ledger never recorded', async () => {
-      const { paymentId } = await createHeldBooking(actors, {
-        startsInDays: 5,
-      });
-      await prisma().payout.create({
-        data: {
-          paymentId,
-          recipientId: actors.client.userId,
-          kind: 'CLIENT_REFUND',
-          amount: 1000,
-          msisdn: '+258840000902',
-        },
-      });
-
-      const report = await reconcile();
-
-      expect(report.findings.map(({ check }) => check)).toEqual([
-        'CLIENT_PAYOUTS_MISMATCH',
-      ]);
-      expect(report.findings[0].detail).toBe(
-        'O ledger tem 0.00 MZN de saídas para o cliente e os payouts somam 1000.00 MZN.',
-      );
     });
 
     it('a payment inserted as held without the money ever coming in', async () => {

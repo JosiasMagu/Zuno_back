@@ -889,6 +889,18 @@ export class DisputesService {
           await this.returnDepositToClient(tx, fresh.payment, userId);
         }
 
+        await this.audit.record(
+          {
+            action: AuditAction.DISPUTE_RESOLVED_CLIENT,
+            actorId: userId,
+            targetType: 'Dispute',
+            targetId: disputeId,
+            amount: this.disputedAmount(dispute),
+            metadata: { type: dispute.type },
+          },
+          tx,
+        );
+
         return tx.dispute.update({
           where: { id: disputeId },
           data: {
@@ -902,15 +914,6 @@ export class DisputesService {
       resolutionConflict,
       RESOLUTION_TIMEOUT_MS,
     );
-
-    await this.audit.record({
-      action: AuditAction.DISPUTE_RESOLVED_CLIENT,
-      actorId: userId,
-      targetType: 'Dispute',
-      targetId: disputeId,
-      amount: this.disputedAmount(dispute),
-      metadata: { type: dispute.type },
-    });
 
     void this.notifier.resolved(disputeId);
 
@@ -940,6 +943,21 @@ export class DisputesService {
           await this.awardDepositToProvider(tx, fresh.payment, userId);
         }
 
+        await this.audit.record(
+          {
+            action:
+              dispute.type === DisputeType.DEPOSIT
+                ? AuditAction.DEPOSIT_CLAIMED
+                : AuditAction.DISPUTE_RESOLVED_OWNER,
+            actorId: userId,
+            targetType: 'Dispute',
+            targetId: disputeId,
+            amount: this.disputedAmount(dispute),
+            metadata: { type: dispute.type },
+          },
+          tx,
+        );
+
         return tx.dispute.update({
           where: { id: disputeId },
           data: {
@@ -953,18 +971,6 @@ export class DisputesService {
       resolutionConflict,
       RESOLUTION_TIMEOUT_MS,
     );
-
-    await this.audit.record({
-      action:
-        dispute.type === DisputeType.DEPOSIT
-          ? AuditAction.DEPOSIT_CLAIMED
-          : AuditAction.DISPUTE_RESOLVED_OWNER,
-      actorId: userId,
-      targetType: 'Dispute',
-      targetId: disputeId,
-      amount: this.disputedAmount(dispute),
-      metadata: { type: dispute.type },
-    });
 
     void this.notifier.resolved(disputeId);
 
@@ -982,7 +988,7 @@ export class DisputesService {
     const dispute = await this.loadForResolution(userId, disputeId);
     const { refundPercent } = dto;
 
-    const { updatedDispute, refundedToClient } = await runSerializable(
+    const updatedDispute = await runSerializable(
       this.prisma,
       async (tx) => {
         const fresh = await this.reloadForResolution(tx, disputeId);
@@ -1013,20 +1019,23 @@ export class DisputesService {
           include: DISPUTE_FULL_INCLUDE,
         });
 
-        return { updatedDispute, refundedToClient };
+        await this.audit.record(
+          {
+            action: AuditAction.DISPUTE_RESOLVED_PARTIAL,
+            actorId: userId,
+            targetType: 'Dispute',
+            targetId: disputeId,
+            amount: refundedToClient,
+            metadata: { refundPercent, type: dispute.type },
+          },
+          tx,
+        );
+
+        return updatedDispute;
       },
       resolutionConflict,
       RESOLUTION_TIMEOUT_MS,
     );
-
-    await this.audit.record({
-      action: AuditAction.DISPUTE_RESOLVED_PARTIAL,
-      actorId: userId,
-      targetType: 'Dispute',
-      targetId: disputeId,
-      amount: refundedToClient,
-      metadata: { refundPercent, type: dispute.type },
-    });
 
     void this.notifier.resolved(disputeId);
 

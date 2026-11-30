@@ -614,7 +614,7 @@ O M-Pesa ainda não está ligado. Esta secção descreve o que a API já aceita 
 ### Payouts
 - Estado novo `SENDING`: o fornecedor está a enviar. Nesse estado o payout não se executa nem se dá como falhado à mão (400), espera-se pelo resultado.
 - Acima de `PAYOUT_AUTO_MAX_AMOUNT` (proposta: 5000 MZN) um payout espera aprovação. `PATCH /payouts/:id/approve` (ADMIN) aprova-o e, com o fornecedor a enviar, ele sai logo. Na fila do admin cada payout traz `needsApproval` e `approvedAt`.
-- Um admin não aprova nem executa um payout para si próprio. Com `MONEY_FOUR_EYES=true`, quem confirmou a entrada do dinheiro também não. Os dois respondem 403 `MONEY_CONTROL_VIOLATION`.
+- Um admin não aprova nem executa um payout para si próprio. Com `MONEY_FOUR_EYES=true`, quem confirmou a entrada do dinheiro também não. Os dois respondem 403 `MONEY_CONTROL_VIOLATION`. Em produção os quatro olhos estão sempre ligados (ver a secção 16).
 - O destinatário recebe um aviso quando o payout é executado e quando falha.
 
 ### Dinheiro por atribuir (ADMIN)
@@ -685,7 +685,7 @@ Uma segunda revisão do backend procurou o que funcionava no caso feliz e falhav
 - Em `GET /payments/:id`, o número de onde saiu o dinheiro (`collection.msisdn`) só chega ao cliente que pagou e a um admin. O proprietário recebe `null` nesse campo e o resto da cobrança como antes.
 - Um admin deixa de conseguir reembolsar um pagamento em que uma disputa foi aberta no mesmo instante. Responde o 400 que já existia, «Este pagamento tem uma disputa aberta», e o reembolso decide-se na disputa.
 - `PATCH /payouts/:id/retry` (admin) repõe o payout na fila para o número que a conta tem nesse momento e apaga a aprovação anterior. Responde 409 quando o fornecedor confirma, nessa altura, o envio que tinha falhado: o payout fica executado e não se repete.
-- Com `MONEY_FOUR_EYES=true`, `needsApproval` na fila de payouts passa a vir `true` também para valores pequenos, quando a entrada do dinheiro foi confirmada à mão por um admin. Esse payout só sai depois de `PATCH /payouts/:id/approve` por outro admin.
+- Com `MONEY_FOUR_EYES=true`, `needsApproval` na fila de payouts passa a vir `true` também para valores pequenos, quando a entrada do dinheiro foi confirmada à mão por um admin. Esse payout só sai depois de `PATCH /payouts/:id/approve` por outro admin. Desde 30/11/2026 o servidor só arranca em produção com esta variável a `true`, por isso é este o comportamento que a app de admin encontra: quem confirmou a entrada recebe 403 `MONEY_CONTROL_VIOLATION` ao aprovar ou executar o payout desse dinheiro, e o ecrã deve dizer-lhe que é outro admin a fazê-lo.
 - `PATCH /payments/:id/void-hold` (admin), com `{ reason }` de pelo menos 10 caracteres, anula uma confirmação de entrada dada por engano. Só outro admin a pode pedir, e só com o pagamento `HELD`, sem disputa aberta e sem a entrega confirmada. O pagamento volta a `PENDING` e a reserva volta a ter `expiresAt`. Para a app, é um pagamento que passa de retido a por pagar: o cliente e o proprietário recebem um aviso push, e os ecrãs que mostram «pagamento confirmado» devem voltar a ler o pagamento.
 - A reconciliação (`GET /payments/admin/reconciliation`) tem um alerta novo, `PAYOUT_FAILED`, para cada payout falhado que continua por resolver.
 

@@ -15,7 +15,7 @@ import {
   resetBookingFlow,
 } from './helpers/booking-flow';
 import { disconnectTestPrisma, getTestPrisma } from './helpers/db';
-import { readInflows, readOutflows } from './helpers/escrow-state';
+import { readInflows, readOutflows, readPayouts } from './helpers/escrow-state';
 
 // Aluguer de 3 dias a 1500 MZN por dia com 5000 de depósito: o cliente paga
 // 9950, o provider recebe 4050 e a plataforma fica com 900.
@@ -60,20 +60,35 @@ describe('Money safety net in the database E2E', () => {
   const readPayment = (paymentId: string) =>
     prisma().payment.findUniqueOrThrow({ where: { id: paymentId } });
 
-  /** Escreve uma linha no ledger directamente na tabela, sem o LedgerService. */
+  /**
+   * Escreve uma linha no ledger directamente na tabela, sem o LedgerService.
+   * Por omissão a parte é a plataforma, a única saída que não pede payout.
+   */
   const writeLedgerEntry = (
     paymentId: string,
     direction: 'INFLOW' | 'OUTFLOW',
     amount: number,
+    party: 'CLIENT' | 'PLATFORM' = 'PLATFORM',
   ) =>
     prisma().ledgerEntry.create({
       data: {
         paymentId,
         direction,
-        party: 'CLIENT',
+        party,
         amount,
         reason: 'Escrita directa na tabela, fora do serviço.',
       },
+    });
+
+  /** Põe um payout directamente na tabela, sem o PayoutsService. */
+  const writePayout = (
+    paymentId: string,
+    kind: 'CLIENT_REFUND' | 'PROVIDER_PAYOUT',
+    amount: number,
+    recipientId: string,
+  ) =>
+    prisma().payout.create({
+      data: { paymentId, kind, amount, recipientId },
     });
 
   /** Pagamento iniciado e ainda por entrar. */
@@ -176,7 +191,7 @@ describe('Money safety net in the database E2E', () => {
       await writeLedgerEntry(paymentId, 'OUTFLOW', TOTAL_CHARGED);
 
       expect(await readOutflows(paymentId)).toEqual([
-        `CLIENT:${TOTAL_CHARGED}`,
+        `PLATFORM:${TOTAL_CHARGED}`,
       ]);
     });
 
@@ -195,7 +210,109 @@ describe('Money safety net in the database E2E', () => {
         'rejected',
       ]);
       expect(await readOutflows(paymentId)).toEqual([
-        `CLIENT:${TOTAL_CHARGED}`,
+        `PLATFORM:${TOTAL_CHARGED}`,
+      ]);
+    });
+  });
+
+  // Por pagamento e por lado, o que o ledger diz que saiu e os payouts que o
+  // mandam sair somam o mesmo.
+  describe('a payout and the ledger', () => {
+    it('refuses a payout that the ledger never recorded', async () => {
+      const { paymentId } = await createHeldBooking(actors, {
+        startsInDays: 5,
+      });
+
+      const refusal = await refusalOf(
+        writePayout(paymentId, 'CLIENT_REFUND', 1000, actors.client.userId),
+      );
+
+      expect(refusal).toContain('sem saída no ledger que os cubra');
+      expect(await readPayouts(paymentId)).toEqual([]);
+    });
+
+    it('refuses one cent more than the ledger recorded for that side', async () => {
+      const { paymentId } = await createPendingPayout();
+
+      const refusal = await refusalOf(
+        writePayout(paymentId, 'PROVIDER_PAYOUT', 0.01, actors.provider.userId),
+      );
+
+      expect(refusal).toContain('sem saída no ledger que os cubra');
+      expect(await readPayouts(paymentId)).toEqual([
+        `PROVIDER_PAYOUT:${PROVIDER_PAYOUT}:PENDING`,
+      ]);
+    });
+
+    it('does not let what left for the provider pay the client', async () => {
+      const { paymentId } = await createPendingPayout();
+
+      const refusal = await refusalOf(
+        writePayout(
+          paymentId,
+          'CLIENT_REFUND',
+          PROVIDER_PAYOUT,
+          actors.client.userId,
+        ),
+      );
+
+      expect(refusal).toContain('sem saída no ledger que os cubra');
+    });
+
+    it('refuses a payout to someone who is not a party to the payment', async () => {
+      const { paymentId } = await createHeldBooking(actors, {
+        startsInDays: 5,
+      });
+
+      const refusal = await refusalOf(
+        writePayout(paymentId, 'CLIENT_REFUND', 1000, actors.admin.userId),
+      );
+
+      expect(refusal).toContain('só sai para o cliente desse pagamento');
+    });
+
+    it('refuses money out to the client with no payout to send it', async () => {
+      const { paymentId } = await createHeldBooking(actors, {
+        startsInDays: 5,
+      });
+
+      const refusal = await refusalOf(
+        writeLedgerEntry(paymentId, 'OUTFLOW', 1000, 'CLIENT'),
+      );
+
+      expect(refusal).toContain('de saídas para o cliente');
+      expect(await readOutflows(paymentId)).toEqual([]);
+    });
+
+    it('wants the ledger entry written before its payout', async () => {
+      const { paymentId } = await createHeldBooking(actors, {
+        startsInDays: 5,
+      });
+
+      const refusal = await refusalOf(
+        prisma().$transaction([
+          writePayout(paymentId, 'CLIENT_REFUND', 1000, actors.client.userId),
+          writeLedgerEntry(paymentId, 'OUTFLOW', 1000, 'CLIENT'),
+        ]),
+      );
+
+      expect(refusal).toContain('sem saída no ledger que os cubra');
+      expect(await readOutflows(paymentId)).toEqual([]);
+    });
+
+    it('accepts the entry and its payout written in one transaction', async () => {
+      const { paymentId } = await createHeldBooking(actors, {
+        startsInDays: 5,
+      });
+
+      await prisma().$transaction([
+        writeLedgerEntry(paymentId, 'OUTFLOW', 1000, 'CLIENT'),
+        writePayout(paymentId, 'CLIENT_REFUND', 1000, actors.client.userId),
+      ]);
+
+      expect(await readOutflows(paymentId)).toEqual(['CLIENT:1000']);
+      expect(await readPayouts(paymentId)).toEqual([
+        'CLIENT_REFUND:1000:PENDING',
       ]);
     });
   });

@@ -441,23 +441,29 @@ export class PaymentsService {
 
     const updatedPayment = await runSerializable(
       this.prisma,
-      (tx) =>
-        this.applyRelease(tx, {
+      async (tx) => {
+        const released = await this.applyRelease(tx, {
           paymentId,
           bookingId: payment.booking?.id ?? null,
           serviceBookingId: payment.serviceBooking?.id ?? null,
           actorId: userId,
-        }),
+        });
+
+        await this.audit.record(
+          {
+            action: AuditAction.PAYMENT_RELEASED,
+            actorId: userId,
+            targetType: 'Payment',
+            targetId: released.id,
+            amount: released.ownerPayout,
+          },
+          tx,
+        );
+
+        return released;
+      },
       paymentConflict,
     );
-
-    await this.audit.record({
-      action: AuditAction.PAYMENT_RELEASED,
-      actorId: userId,
-      targetType: 'Payment',
-      targetId: updatedPayment.id,
-      amount: updatedPayment.ownerPayout,
-    });
 
     this.metrics.businessEvents.inc({ event: 'payment_released' });
     void this.notifier.released(updatedPayment.id, { automatic: false });
@@ -503,28 +509,33 @@ export class PaymentsService {
       throw new BadRequestException('Pagamento sem reserva associada.');
     }
 
-    const updatedPayment = await runSerializable(
+    const { updatedPayment, moneyWasHeld } = await runSerializable(
       this.prisma,
-      (tx) =>
-        this.applyRefund(tx, {
+      async (tx) => {
+        const updatedPayment = await this.applyRefund(tx, {
           paymentId,
           bookingId: payment.booking?.id ?? null,
           serviceBookingId: payment.serviceBooking?.id ?? null,
           actorId: userId,
-        }),
+        });
+        const moneyWasHeld = updatedPayment.status === PaymentStatus.REFUNDED;
+
+        await this.audit.record(
+          {
+            action: AuditAction.PAYMENT_REFUNDED,
+            actorId: userId,
+            targetType: 'Payment',
+            targetId: updatedPayment.id,
+            amount: updatedPayment.refundAmount,
+            metadata: { moneyWasHeld },
+          },
+          tx,
+        );
+
+        return { updatedPayment, moneyWasHeld };
+      },
       paymentConflict,
     );
-
-    const moneyWasHeld = updatedPayment.status === PaymentStatus.REFUNDED;
-
-    await this.audit.record({
-      action: AuditAction.PAYMENT_REFUNDED,
-      actorId: userId,
-      targetType: 'Payment',
-      targetId: updatedPayment.id,
-      amount: updatedPayment.refundAmount,
-      metadata: { moneyWasHeld },
-    });
 
     return {
       message: moneyWasHeld
@@ -591,31 +602,35 @@ export class PaymentsService {
     bookingId: string | null;
     serviceBookingId: string | null;
   }): Promise<void> {
-    const released = await runSerializable(
+    await runSerializable(
       this.prisma,
-      (tx) =>
-        this.applyRelease(tx, {
+      async (tx) => {
+        const released = await this.applyRelease(tx, {
           paymentId: payment.id,
           bookingId: payment.bookingId,
           serviceBookingId: payment.serviceBookingId,
           actorId: null,
-        }),
+        });
+
+        await this.audit.record(
+          {
+            action: AuditAction.PAYMENT_AUTO_RELEASED,
+            actorId: SYSTEM_ACTOR_ID,
+            targetType: 'Payment',
+            targetId: payment.id,
+            amount: released.ownerPayout,
+            metadata: {
+              reason: payment.serviceBookingId
+                ? 'service_confirmation_window_expired'
+                : 'delivery_confirmation_window_expired',
+            },
+          },
+          tx,
+        );
+      },
       // Se alguém mexeu no pagamento ao mesmo tempo, fica para a hora seguinte.
       paymentConflict,
     );
-
-    await this.audit.record({
-      action: AuditAction.PAYMENT_AUTO_RELEASED,
-      actorId: SYSTEM_ACTOR_ID,
-      targetType: 'Payment',
-      targetId: payment.id,
-      amount: released.ownerPayout,
-      metadata: {
-        reason: payment.serviceBookingId
-          ? 'service_confirmation_window_expired'
-          : 'delivery_confirmation_window_expired',
-      },
-    });
 
     this.metrics.businessEvents.inc({ event: 'payment_released' });
     void this.notifier.released(payment.id, { automatic: true });

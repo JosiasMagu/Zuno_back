@@ -17,6 +17,7 @@ const productionEnv = {
   JWT_ACCESS_SECRET: 'a'.repeat(64),
   METRICS_TOKEN: 'm'.repeat(32),
   PAYMENTS_MANUAL_RECEIVER_NUMBER: '840000000',
+  MONEY_FOUR_EYES: 'true',
 };
 
 describe('validateEnv()', () => {
@@ -212,6 +213,33 @@ describe('validateEnv()', () => {
             PAYMENTS_PROVIDER: 'mpesa',
             PAYMENTS_WEBHOOK_SECRET: webhookSecret,
           }),
+        ).not.toThrow();
+      });
+
+      it.each([
+        ['por definir', undefined],
+        ['vazio', ''],
+        ['desligado', 'false'],
+      ])('recusa os quatro olhos %s', (_label, value) => {
+        expect(() =>
+          validateEnv({ ...productionEnv, MONEY_FOUR_EYES: value }),
+        ).toThrow(/MONEY_FOUR_EYES tem de ser true em produção/);
+      });
+
+      it('exige os quatro olhos também com um fornecedor automático', () => {
+        expect(() =>
+          validateEnv({
+            ...productionEnv,
+            PAYMENTS_PROVIDER: 'mpesa',
+            PAYMENTS_WEBHOOK_SECRET: webhookSecret,
+            MONEY_FOUR_EYES: 'false',
+          }),
+        ).toThrow(/MONEY_FOUR_EYES tem de ser true em produção/);
+      });
+
+      it('fora de produção, os quatro olhos ficam à escolha', () => {
+        expect(() =>
+          validateEnv({ ...developmentEnv, MONEY_FOUR_EYES: 'false' }),
         ).not.toThrow();
       });
 

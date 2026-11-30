@@ -888,6 +888,21 @@ describe('PaymentsService', () => {
       });
     });
 
+    it('a auditoria da libertação fica na transacção do dinheiro', async () => {
+      setupHappyPath();
+
+      await service.release(CLIENT_ID, PAYMENT_ID);
+
+      expect(auditMock.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: AuditAction.PAYMENT_RELEASED,
+          actorId: CLIENT_ID,
+          targetType: 'Payment',
+        }),
+        txOf(prisma),
+      );
+    });
+
     it('incrementa a métrica de negócio payment_released', async () => {
       setupHappyPath();
 
@@ -1247,6 +1262,21 @@ describe('PaymentsService', () => {
       });
     });
 
+    it('a auditoria do reembolso fica na transacção do dinheiro', async () => {
+      setupHappyPath();
+
+      await service.refund(ADMIN_ID, PAYMENT_ID);
+
+      expect(auditMock.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: AuditAction.PAYMENT_REFUNDED,
+          actorId: ADMIN_ID,
+          metadata: { moneyWasHeld: true },
+        }),
+        txOf(prisma),
+      );
+    });
+
     it('reembolso de HELD devolve o depósito: depositStatus RETURNED com depositReleasedAt', async () => {
       setupHappyPath();
 
@@ -1305,6 +1335,7 @@ describe('PaymentsService', () => {
             amount: null,
             metadata: { moneyWasHeld: false },
           }),
+          txOf(prisma),
         );
       });
     });
@@ -1649,6 +1680,7 @@ describe('PaymentsService', () => {
           targetId: 'payment-uuid-s',
           metadata: { reason: 'service_confirmation_window_expired' },
         }),
+        txOf(prisma),
       );
     });
 
@@ -1688,6 +1720,7 @@ describe('PaymentsService', () => {
           actorId: 'system',
           targetId: 'payment-uuid-a',
         }),
+        txOf(prisma),
       );
     });
 
@@ -1706,6 +1739,7 @@ describe('PaymentsService', () => {
           action: AuditAction.PAYMENT_AUTO_RELEASED,
           targetId: 'payment-uuid-b',
         }),
+        txOf(prisma),
       );
     });
   });

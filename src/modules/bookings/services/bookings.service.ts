@@ -537,20 +537,28 @@ export class BookingsService {
     this.assertReturnable(booking.status);
 
     const updatedBooking = await this.runSerializable(
-      (tx) => this.applyReturn(tx, booking, userId),
+      async (tx) => {
+        const returned = await this.applyReturn(tx, booking, userId);
+
+        await this.audit.record(
+          {
+            action: AuditAction.BOOKING_RETURN_CONFIRMED,
+            actorId: userId,
+            targetType: 'Booking',
+            targetId: booking.id,
+            metadata: {
+              depositReturned:
+                booking.payment?.depositStatus === DepositStatus.HELD,
+            },
+          },
+          tx,
+        );
+
+        return returned;
+      },
       BOOKING_CHANGED,
       8000,
     );
-
-    await this.audit.record({
-      action: AuditAction.BOOKING_RETURN_CONFIRMED,
-      actorId: userId,
-      targetType: 'Booking',
-      targetId: booking.id,
-      metadata: {
-        depositReturned: booking.payment?.depositStatus === DepositStatus.HELD,
-      },
-    });
 
     this.notifyRentalCompleted(booking);
 
@@ -629,18 +637,23 @@ export class BookingsService {
 
     // Se alguém mexeu na reserva ao mesmo tempo, fica para a hora seguinte.
     await this.runSerializable(
-      (tx) => this.applyReturn(tx, booking, null),
+      async (tx) => {
+        await this.applyReturn(tx, booking, null);
+
+        await this.audit.record(
+          {
+            action: AuditAction.DEPOSIT_AUTO_RETURNED,
+            actorId: SYSTEM_ACTOR_ID,
+            targetType: 'Booking',
+            targetId: booking.id,
+            metadata: { reason: 'deposit_claim_window_expired' },
+          },
+          tx,
+        );
+      },
       BOOKING_CHANGED,
       8000,
     );
-
-    await this.audit.record({
-      action: AuditAction.DEPOSIT_AUTO_RETURNED,
-      actorId: SYSTEM_ACTOR_ID,
-      targetType: 'Booking',
-      targetId: booking.id,
-      metadata: { reason: 'deposit_claim_window_expired' },
-    });
 
     this.notifyRentalCompleted(booking);
   }

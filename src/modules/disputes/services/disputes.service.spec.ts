@@ -30,7 +30,10 @@ import {
   DISPUTES_PER_OPENER,
 } from '../../../shared/constants/policy';
 import { PrismaService } from '../../../shared/db/prisma.service';
-import { runInTransaction } from '../../../shared/db/prisma-transaction.testing';
+import {
+  runInTransaction,
+  txOf,
+} from '../../../shared/db/prisma-transaction.testing';
 import { ApiException } from '../../../common/exceptions/api.exception';
 import { ErrorCode } from '../../../common/exceptions/error-codes';
 import { EscrowRefundService } from '../../payments/services/escrow-refund.service';
@@ -1788,6 +1791,7 @@ describe('DisputesService', () => {
           targetId: DISPUTE_ID,
           metadata: { type: DisputeType.PAYMENT },
         }),
+        txOf(prisma),
       );
     });
 
@@ -1892,6 +1896,7 @@ describe('DisputesService', () => {
           amount: new Prisma.Decimal(1000),
           metadata: { type: DisputeType.DEPOSIT },
         }),
+        txOf(prisma),
       );
     });
   });
@@ -2148,6 +2153,7 @@ describe('DisputesService', () => {
           action: AuditAction.DISPUTE_RESOLVED_OWNER,
           metadata: { type: DisputeType.PAYMENT },
         }),
+        txOf(prisma),
       );
     });
 
@@ -2193,6 +2199,7 @@ describe('DisputesService', () => {
           amount: new Prisma.Decimal(1000),
           metadata: { type: DisputeType.DEPOSIT },
         }),
+        txOf(prisma),
       );
     });
   });
@@ -2406,6 +2413,7 @@ describe('DisputesService', () => {
           amount: 750,
           metadata: { refundPercent: 50, type: DisputeType.PAYMENT },
         }),
+        txOf(prisma),
       );
     });
 
@@ -2454,6 +2462,7 @@ describe('DisputesService', () => {
           amount: 400,
           metadata: { refundPercent: 40, type: DisputeType.DEPOSIT },
         }),
+        txOf(prisma),
       );
     });
 

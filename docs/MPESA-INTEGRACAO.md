@@ -64,7 +64,7 @@ Não encontrei a documentação oficial aberta. As bibliotecas comunitárias par
 1. Juntar as variáveis das credenciais ao `env.validation.ts` e ao `.env.example` (sem valores). Nunca no código nem nos logs.
 2. Escrever os quatro métodos do adaptador e pôr `collects`, `transfers` e `ready` de acordo com o que a conta permite.
 3. Correr `describePaymentProviderContract` contra a sandbox, com os números de teste que a Vodacom der.
-4. Decidir `PAYOUT_AUTO_MAX_AMOUNT` e `MONEY_FOUR_EYES` (ver abaixo) e definir `PAYMENTS_WEBHOOK_SECRET` com pelo menos 32 caracteres, se houver avisos.
+4. Decidir `PAYOUT_AUTO_MAX_AMOUNT` (ver abaixo) e definir `PAYMENTS_WEBHOOK_SECRET` com pelo menos 32 caracteres, se houver avisos. `MONEY_FOUR_EYES` já é obrigatório em produção.
 5. Confirmar a cobrança na app. O detalhe da reserva já lê `GET /payments/instructions` e, em modo automático, pede a cobrança com `POST /payments/:id/collect` (`components/payments/BookingPaymentPanel.tsx`). Falta o mesmo para as reservas de serviço, que ainda não têm ecrã de pagamento.
 6. Com mais de uma instância do servidor, os jobs de dinheiro correm em todas. Não enviam nem avisam duas vezes (a reserva `PENDING` para `SENDING` e as escritas condicionais impedem-no), mas consultam o fornecedor em dobro. O lock do backlog no `CLAUDE.md` evita isso.
 7. Antes de abrir aos clientes, um ensaio com valores pequenos: cobrar, liberar, enviar o payout, reembolsar, e conferir a reconciliação com o extracto.
@@ -75,6 +75,6 @@ Mudar de `manual` para `mpesa` não deixa nada a meio: as operações manuais na
 
 - Quem paga as taxas. Hoje a plataforma absorve-as: a taxa fica na operação (`feeAmount`), a reconciliação desconta-a ao que devia estar na conta (`providerFees`) e os payouts saem pelo valor inteiro.
 - `PAYOUT_AUTO_MAX_AMOUNT`: proposta de 5000 MZN. Acima disso, um payout espera aprovação de um admin.
-- `MONEY_FOUR_EYES`: desligado. Ligado, quem confirmou a entrada de um pagamento não aprova nem executa as saídas dele, e o dinheiro confirmado à mão nunca sai sozinho: espera a aprovação de outro admin, seja qual for o valor. O dinheiro confirmado pelo fornecedor continua a sair sem aprovação até `PAYOUT_AUTO_MAX_AMOUNT`.
+- `MONEY_FOUR_EYES`: decidido a 30/11/2026. Em produção o arranque só aceita `true`, com qualquer fornecedor, porque um admin pode sempre confirmar uma entrada à mão. Quem confirmou a entrada de um pagamento não aprova nem executa as saídas dele, e o dinheiro confirmado à mão nunca sai sozinho: espera a aprovação de outro admin, seja qual for o valor. O dinheiro confirmado pelo fornecedor continua a sair sem aprovação até `PAYOUT_AUTO_MAX_AMOUNT`. A operação precisa de dois admins.
 - Pagamento a mais: o pagamento fica retido pelo total e a diferença fica por atribuir, para devolver. A alternativa era recusar tudo e devolver o valor inteiro.
 - Só M-Pesa ou também e-Mola e mKesh. Uma transacção conta uma vez, e a regra compara só a referência, sem o canal. Com uma segunda rede, as referências de redes diferentes podem coincidir e a regra tem de passar a comparar a rede.

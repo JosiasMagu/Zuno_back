@@ -1872,6 +1872,7 @@ describe('BookingsService', () => {
           targetType: 'Booking',
           targetId: BOOKING_ID,
         }),
+        txOf(prisma),
       );
     });
 
@@ -2061,6 +2062,7 @@ describe('BookingsService', () => {
           targetType: 'Booking',
           targetId: 'booking-1',
         }),
+        txOf(prisma),
       );
     });
 
@@ -2079,6 +2081,7 @@ describe('BookingsService', () => {
           action: AuditAction.DEPOSIT_AUTO_RETURNED,
           targetId: 'booking-2',
         }),
+        txOf(prisma),
       );
     });
   });
