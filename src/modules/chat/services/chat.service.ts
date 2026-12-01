@@ -4,7 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { EquipmentStatus, Prisma, ServiceStatus } from '@prisma/client';
+import {
+  EquipmentStatus,
+  Prisma,
+  PropertyStatus,
+  ServiceStatus,
+} from '@prisma/client';
 
 import { CHAT_NEW_CONVERSATIONS_PER_DAY } from '../../../shared/constants/policy';
 import { PrismaService } from '../../../shared/db/prisma.service';
@@ -34,6 +39,7 @@ const CONVERSATION_INCLUDE = {
   owner: { select: USER_SELECT },
   equipment: { select: { id: true, title: true, photos: PRIMARY_PHOTO } },
   service: { select: { id: true, title: true, photos: PRIMARY_PHOTO } },
+  property: { select: { id: true, title: true, photos: PRIMARY_PHOTO } },
 } as const;
 
 const MESSAGE_INCLUDE = { sender: { select: USER_SELECT } } as const;
@@ -48,6 +54,7 @@ interface ConversationKey {
   ownerId: string;
   equipmentId: string | null;
   serviceId: string | null;
+  propertyId: string | null;
 }
 
 /** O índice único da base recusou uma segunda conversa igual. */
@@ -74,9 +81,12 @@ export class ChatService {
    * tem uma reserva ou um pedido nesse anúncio.
    */
   async startConversation(userId: string, dto: StartConversationDto) {
-    if (Boolean(dto.equipmentId) === Boolean(dto.serviceId)) {
+    const subjects = [dto.equipmentId, dto.serviceId, dto.propertyId].filter(
+      Boolean,
+    );
+    if (subjects.length !== 1) {
       throw new BadRequestException(
-        'Forneça exactamente um de equipmentId ou serviceId.',
+        'Forneça exactamente um de equipmentId, serviceId ou propertyId.',
       );
     }
 
@@ -308,6 +318,41 @@ export class ChatService {
     userId: string,
     dto: StartConversationDto,
   ): Promise<ConversationKey> {
+    if (dto.propertyId) {
+      const property = await this.prisma.property.findUnique({
+        where: { id: dto.propertyId },
+        select: {
+          id: true,
+          ownerId: true,
+          status: true,
+          owner: { select: { isActive: true } },
+        },
+      });
+
+      // Fora da pesquisa, ou de uma conta suspensa, não se abre conversa.
+      if (
+        !property ||
+        property.status !== PropertyStatus.ACTIVE ||
+        !property.owner.isActive
+      ) {
+        throw new NotFoundException('Imóvel não encontrado ou indisponível.');
+      }
+
+      if (property.ownerId === userId) {
+        throw new BadRequestException(
+          'Não podes iniciar uma conversa sobre o teu próprio imóvel.',
+        );
+      }
+
+      return {
+        clientId: userId,
+        ownerId: property.ownerId,
+        equipmentId: null,
+        serviceId: null,
+        propertyId: property.id,
+      };
+    }
+
     if (dto.equipmentId) {
       const equipment = await this.prisma.equipment.findUnique({
         where: { id: dto.equipmentId },
@@ -341,6 +386,7 @@ export class ChatService {
         ownerId: equipment.ownerId,
         equipmentId: equipment.id,
         serviceId: null,
+        propertyId: null,
       };
     }
 
@@ -375,6 +421,7 @@ export class ChatService {
       ownerId: service.providerId,
       equipmentId: null,
       serviceId: service.id,
+      propertyId: null,
     };
   }
 
@@ -394,19 +441,24 @@ export class ChatService {
       );
     }
 
-    const listing = dto.equipmentId
-      ? await this.prisma.equipment.findUnique({
-          where: { id: dto.equipmentId },
+    const listing = dto.propertyId
+      ? await this.prisma.property.findUnique({
+          where: { id: dto.propertyId },
           select: { id: true, ownerId: true },
         })
-      : await this.prisma.service
-          .findUnique({
-            where: { id: dto.serviceId as string },
-            select: { id: true, providerId: true },
+      : dto.equipmentId
+        ? await this.prisma.equipment.findUnique({
+            where: { id: dto.equipmentId },
+            select: { id: true, ownerId: true },
           })
-          .then((service) =>
-            service ? { id: service.id, ownerId: service.providerId } : null,
-          );
+        : await this.prisma.service
+            .findUnique({
+              where: { id: dto.serviceId as string },
+              select: { id: true, providerId: true },
+            })
+            .then((service) =>
+              service ? { id: service.id, ownerId: service.providerId } : null,
+            );
 
     if (!listing) {
       throw new NotFoundException('Anúncio não encontrado.');
@@ -418,19 +470,24 @@ export class ChatService {
       );
     }
 
-    const dealt = dto.equipmentId
-      ? await this.prisma.booking.findFirst({
-          where: { equipmentId: listing.id, clientId },
+    const dealt = dto.propertyId
+      ? await this.prisma.stay.findFirst({
+          where: { propertyId: listing.id, clientId },
           select: { id: true },
         })
-      : await this.prisma.serviceRequest.findFirst({
-          where: { serviceId: listing.id, clientId },
-          select: { id: true },
-        });
+      : dto.equipmentId
+        ? await this.prisma.booking.findFirst({
+            where: { equipmentId: listing.id, clientId },
+            select: { id: true },
+          })
+        : await this.prisma.serviceRequest.findFirst({
+            where: { serviceId: listing.id, clientId },
+            select: { id: true },
+          });
 
     if (!dealt) {
       throw new ForbiddenException(
-        'Só podes escrever a um cliente que tenha uma reserva ou um pedido neste anúncio.',
+        'Só podes escrever a um cliente que tenha uma reserva, um pedido ou uma estadia neste anúncio.',
       );
     }
 
@@ -438,7 +495,8 @@ export class ChatService {
       clientId,
       ownerId: userId,
       equipmentId: dto.equipmentId ? listing.id : null,
-      serviceId: dto.equipmentId ? null : listing.id,
+      serviceId: dto.serviceId ? listing.id : null,
+      propertyId: dto.propertyId ? listing.id : null,
     };
   }
 

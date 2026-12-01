@@ -291,7 +291,7 @@ describe('DisputesService', () => {
         }),
       ).rejects.toThrow(
         new BadRequestException(
-          'Forneça exactamente um de bookingId ou serviceBookingId.',
+          'Forneça exactamente um de bookingId, serviceBookingId ou stayId.',
         ),
       );
     });
@@ -305,7 +305,7 @@ describe('DisputesService', () => {
         }),
       ).rejects.toThrow(
         new BadRequestException(
-          'Forneça exactamente um de bookingId ou serviceBookingId.',
+          'Forneça exactamente um de bookingId, serviceBookingId ou stayId.',
         ),
       );
     });

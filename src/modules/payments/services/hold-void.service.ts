@@ -32,6 +32,7 @@ import {
 } from '../../../shared/db/serializable-transaction';
 import { OPEN_DISPUTE_SELECT } from '../../../shared/disputes/open-disputes';
 import { paymentDeadline } from '../../bookings/booking-deadlines';
+import { stayPaymentDeadline } from '../../stays/stay-rules';
 import { assertNotPartyToPayment } from '../money-controls';
 import { PaymentPresenter } from '../presenters/payment.presenter';
 import { LedgerService } from './ledger.service';
@@ -50,8 +51,10 @@ const VOIDABLE_SELECT = {
   mpesaReference: true,
   bookingId: true,
   serviceBookingId: true,
+  stayId: true,
   booking: { select: { status: true, startDate: true } },
   serviceBooking: { select: { status: true } },
+  stay: { select: { status: true, checkInAt: true } },
   disputes: OPEN_DISPUTE_SELECT,
 } satisfies Prisma.PaymentSelect;
 
@@ -65,6 +68,9 @@ const PAYMENT_INCLUDE = {
   },
   serviceBooking: {
     select: { id: true, status: true, scheduledFor: true },
+  },
+  stay: {
+    select: { id: true, checkIn: true, checkOut: true, status: true },
   },
 } as const;
 
@@ -236,6 +242,13 @@ export class HoldVoidService {
         },
       });
     }
+
+    if (payment.stayId && payment.stay) {
+      await tx.stay.update({
+        where: { id: payment.stayId },
+        data: { expiresAt: stayPaymentDeadline(now, payment.stay.checkInAt) },
+      });
+    }
   }
 
   private assertVoidable(payment: VoidablePayment, adminId: string) {
@@ -266,9 +279,11 @@ export class HoldVoidService {
       );
     }
 
-    const stillWaiting = payment.booking
-      ? payment.booking.status === BookingStatus.CONFIRMED
-      : payment.serviceBooking?.status === ServiceBookingStatus.PENDING;
+    const stillWaiting = payment.stay
+      ? payment.stay.status === BookingStatus.CONFIRMED
+      : payment.booking
+        ? payment.booking.status === BookingStatus.CONFIRMED
+        : payment.serviceBooking?.status === ServiceBookingStatus.PENDING;
     if (!stillWaiting) {
       throw new BadRequestException(
         'A reserva deste pagamento já avançou ou foi fechada. A confirmação já não se anula.',

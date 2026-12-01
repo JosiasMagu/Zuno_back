@@ -8,7 +8,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { PaymentMethod, UserRole } from '@prisma/client';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -28,6 +28,7 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { CollectPaymentDto } from '../dto/collect-payment.dto';
 import { InitiatePaymentDto } from '../dto/initiate-payment.dto';
+import { InitiateStayPaymentDto } from '../dto/initiate-stay-payment.dto';
 import { MarkPaymentHeldDto } from '../dto/mark-payment-held.dto';
 import { VoidHoldDto } from '../dto/void-hold.dto';
 import { DeclarePaymentDto } from '../dto/declare-payment.dto';
@@ -68,6 +69,29 @@ export class PaymentsController {
     @Body() dto: InitiatePaymentDto,
   ) {
     return this.paymentsService.initiate(user.id, bookingId, dto);
+  }
+
+  @Post('initiate')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Iniciar o pagamento de uma estadia',
+    description:
+      'Só para estadias confirmadas pelo dono e pelo cliente que as pediu. O resto do fluxo (collect, declare, mark-held, release) é o mesmo das reservas.',
+  })
+  @ApiBody({ type: InitiateStayPaymentDto })
+  @ApiResponse({ status: 201, description: 'Pagamento iniciado com sucesso.' })
+  @ApiResponse({ status: 400, description: 'Operação inválida.' })
+  @ApiResponse({ status: 403, description: 'Sem permissão.' })
+  @ApiResponse({ status: 404, description: 'Estadia não encontrada.' })
+  initiateForStay(
+    @CurrentUser() user: { id: string },
+    @Body() dto: InitiateStayPaymentDto,
+  ) {
+    return this.paymentsService.initiateForStay(
+      user.id,
+      dto.stayId,
+      dto.method ?? PaymentMethod.MPESA,
+    );
   }
 
   @Get('me')
@@ -300,6 +324,19 @@ export class PaymentsController {
   @ApiResponse({ status: 404, description: 'Pagamento não encontrado.' })
   refund(@CurrentUser() user: { id: string }, @Param('id') id: string) {
     return this.paymentsService.refund(user.id, id);
+  }
+
+  @Post('stay/:stayId/mock-pay')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Simular pagamento M-Pesa de uma estadia (só fora de produção)',
+  })
+  @ApiParam({ name: 'stayId' })
+  initiateMockForStay(
+    @CurrentUser() user: { id: string },
+    @Param('stayId') stayId: string,
+  ) {
+    return this.paymentsService.initiateMockForStay(user.id, stayId);
   }
 
   @Post('booking/:bookingId/mock-pay')

@@ -28,6 +28,7 @@ type PayoutEntity = {
     heldById?: string | null;
     bookingId: string | null;
     serviceBookingId: string | null;
+    stayId?: string | null;
   };
 };
 
@@ -70,6 +71,7 @@ export class PayoutPresenter {
       receiptNumber: payout.payment?.receiptNumber,
       bookingId: payout.payment?.bookingId ?? null,
       serviceBookingId: payout.payment?.serviceBookingId ?? null,
+      stayId: payout.payment?.stayId ?? null,
     };
   }
 }

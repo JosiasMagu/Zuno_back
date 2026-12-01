@@ -257,6 +257,7 @@ const makePrismaMock = () => ({
   },
   providerStrike: { create: jest.fn(), count: jest.fn() },
   service: { updateMany: jest.fn() },
+  property: { updateMany: jest.fn() },
   $transaction: jest.fn(),
 });
 

@@ -38,6 +38,15 @@ const DECLARED_PAYMENT_INCLUDE = {
   serviceBooking: {
     select: { id: true, status: true, scheduledFor: true, expiresAt: true },
   },
+  stay: {
+    select: {
+      id: true,
+      checkIn: true,
+      checkOut: true,
+      status: true,
+      expiresAt: true,
+    },
+  },
   client: { select: { id: true, name: true, avatarUrl: true, phone: true } },
   owner: { select: { id: true, name: true, avatarUrl: true } },
 } satisfies Prisma.PaymentInclude;
@@ -151,8 +160,10 @@ export class PaymentDeclarationsService {
         declaredAt: true,
         bookingId: true,
         serviceBookingId: true,
+        stayId: true,
         booking: { select: { status: true } },
         serviceBooking: { select: { status: true } },
+        stay: { select: { status: true } },
       },
     });
 
@@ -165,6 +176,7 @@ export class PaymentDeclarationsService {
     // Os mesmos estados em que o mark-held aceita o dinheiro.
     const reservationAwaitsPayment =
       fresh.booking?.status === BookingStatus.CONFIRMED ||
+      fresh.stay?.status === BookingStatus.CONFIRMED ||
       fresh.serviceBooking?.status === ServiceBookingStatus.PENDING;
 
     if (!reservationAwaitsPayment) {
@@ -192,6 +204,13 @@ export class PaymentDeclarationsService {
       if (fresh.serviceBookingId) {
         await tx.serviceBooking.update({
           where: { id: fresh.serviceBookingId },
+          data: { expiresAt: confirmBy },
+        });
+      }
+
+      if (fresh.stayId) {
+        await tx.stay.update({
+          where: { id: fresh.stayId },
           data: { expiresAt: confirmBy },
         });
       }

@@ -56,6 +56,7 @@ const PAYOUT_INCLUDE = {
       heldById: true,
       bookingId: true,
       serviceBookingId: true,
+      stayId: true,
     },
   },
 } as const;

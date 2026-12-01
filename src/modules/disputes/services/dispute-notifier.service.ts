@@ -20,7 +20,7 @@ interface NotifiableDispute {
   opener: Party;
   /** A outra parte, que responde. */
   respondent: Party;
-  /** Título do equipamento ou do serviço. */
+  /** Título do equipamento, do serviço ou do imóvel. */
   subject: string;
 }
 
@@ -175,12 +175,24 @@ export class DisputeNotifier {
             service: { select: { title: true } },
           },
         },
+        stay: {
+          select: {
+            client: { select: PARTY_SELECT },
+            owner: { select: PARTY_SELECT },
+            property: { select: { title: true } },
+          },
+        },
       },
     });
 
-    const client = dispute?.booking?.client ?? dispute?.serviceBooking?.client;
+    const client =
+      dispute?.booking?.client ??
+      dispute?.serviceBooking?.client ??
+      dispute?.stay?.client;
     const provider =
-      dispute?.booking?.owner ?? dispute?.serviceBooking?.provider;
+      dispute?.booking?.owner ??
+      dispute?.serviceBooking?.provider ??
+      dispute?.stay?.owner;
 
     if (!dispute || !client || !provider) {
       return null;
@@ -196,6 +208,7 @@ export class DisputeNotifier {
       subject:
         dispute.booking?.equipment.title ??
         dispute.serviceBooking?.service.title ??
+        dispute.stay?.property.title ??
         '',
     };
   }

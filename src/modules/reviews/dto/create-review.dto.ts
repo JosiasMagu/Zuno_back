@@ -31,6 +31,14 @@ export class CreateReviewDto {
   @IsUUID()
   serviceBookingId?: string;
 
+  @ApiPropertyOptional({
+    description:
+      'ID da estadia num imóvel. Indica exactamente um de bookingId, serviceBookingId ou stayId.',
+  })
+  @IsOptional()
+  @IsUUID()
+  stayId?: string;
+
   @ApiProperty({
     enum: ReviewAuthorRole,
     example: ReviewAuthorRole.CLIENT,

@@ -15,11 +15,32 @@ interface Notice {
 const PAYMENT_PARTIES_SELECT = {
   bookingId: true,
   serviceBookingId: true,
+  stayId: true,
   client: { select: { pushToken: true } },
   owner: { select: { pushToken: true } },
   booking: { select: { equipment: { select: { title: true } } } },
   serviceBooking: { select: { service: { select: { title: true } } } },
+  stay: { select: { property: { select: { title: true } } } },
 } as const;
+
+/** De que é o pagamento: muda o que se diz ao dono quando o dinheiro entra. */
+type PaymentSubject = 'equipment' | 'service' | 'stay';
+
+/** O que o provider pode fazer quando o dinheiro entra, e o que não deve fazer se a entrada for anulada. */
+const GO_AHEAD: Record<PaymentSubject, { now: string; wait: string }> = {
+  equipment: {
+    now: 'Já podes entregar o equipamento.',
+    wait: 'Não entregues o equipamento até o pagamento ser confirmado.',
+  },
+  service: {
+    now: 'Já podes começar o serviço.',
+    wait: 'Não comeces o serviço até o pagamento ser confirmado.',
+  },
+  stay: {
+    now: 'A estadia está garantida: prepara a casa para a entrada.',
+    wait: 'Não entregues as chaves até o pagamento ser confirmado.',
+  },
+};
 
 /** O que o destinatário lê, conforme o tipo do payout. */
 const PAYOUT_SUBJECT: Record<PayoutKind, string> = {
@@ -53,7 +74,7 @@ export class PaymentNotifier {
    * serviço.
    */
   held(paymentId: string): Promise<void> {
-    return this.forPayment(paymentId, ({ title, isService, data, payment }) => [
+    return this.forPayment(paymentId, ({ title, subject, data, payment }) => [
       {
         pushToken: payment.client.pushToken,
         title: 'Pagamento confirmado',
@@ -63,9 +84,7 @@ export class PaymentNotifier {
       {
         pushToken: payment.owner.pushToken,
         title: 'Pagamento confirmado',
-        body: isService
-          ? `O pagamento de "${title}" foi confirmado. Já podes começar o serviço.`
-          : `O pagamento de "${title}" foi confirmado. Já podes entregar o equipamento.`,
+        body: `O pagamento de "${title}" foi confirmado. ${GO_AHEAD[subject].now}`,
         data,
       },
     ]);
@@ -76,7 +95,7 @@ export class PaymentNotifier {
    * que podia avançar, por isso tem de saber que afinal não pode.
    */
   holdVoided(paymentId: string): Promise<void> {
-    return this.forPayment(paymentId, ({ title, isService, data, payment }) => [
+    return this.forPayment(paymentId, ({ title, subject, data, payment }) => [
       {
         pushToken: payment.client.pushToken,
         title: 'Pagamento por confirmar',
@@ -86,9 +105,7 @@ export class PaymentNotifier {
       {
         pushToken: payment.owner.pushToken,
         title: 'Pagamento por confirmar',
-        body: isService
-          ? `A confirmação do pagamento de "${title}" foi anulada. Não comeces o serviço até o pagamento ser confirmado.`
-          : `A confirmação do pagamento de "${title}" foi anulada. Não entregues o equipamento até o pagamento ser confirmado.`,
+        body: `A confirmação do pagamento de "${title}" foi anulada. ${GO_AHEAD[subject].wait}`,
         data,
       },
     ]);
@@ -178,7 +195,7 @@ export class PaymentNotifier {
     paymentId: string,
     compose: (context: {
       title: string;
-      isService: boolean;
+      subject: PaymentSubject;
       data: Record<string, unknown>;
       payment: {
         client: { pushToken: string | null };
@@ -193,16 +210,27 @@ export class PaymentNotifier {
       });
       if (!payment) return;
 
-      const isService = Boolean(payment.serviceBookingId);
+      const subject: PaymentSubject = payment.serviceBookingId
+        ? 'service'
+        : payment.stayId
+          ? 'stay'
+          : 'equipment';
       const title =
         payment.booking?.equipment.title ??
         payment.serviceBooking?.service.title ??
+        payment.stay?.property.title ??
         '';
-      const data = isService
-        ? { type: 'serviceBooking', serviceBookingId: payment.serviceBookingId }
-        : { type: 'booking', bookingId: payment.bookingId };
+      const data =
+        subject === 'service'
+          ? {
+              type: 'serviceBooking',
+              serviceBookingId: payment.serviceBookingId,
+            }
+          : subject === 'stay'
+            ? { type: 'stay', stayId: payment.stayId }
+            : { type: 'booking', bookingId: payment.bookingId };
 
-      await this.sendAll(compose({ title, isService, data, payment }));
+      await this.sendAll(compose({ title, subject, data, payment }));
     } catch (error) {
       this.logger.warn(
         `Aviso do pagamento ${paymentId} falhou: ${describeError(error)}`,

@@ -23,7 +23,9 @@ export interface AuditEntry {
     | 'UserVerification'
     | 'Category'
     | 'Payout'
-    | 'UnallocatedFunds';
+    | 'UnallocatedFunds'
+    | 'Property'
+    | 'Stay';
   targetId: string;
   amount?: number | string | Prisma.Decimal | null;
   metadata?: Record<string, unknown>;

@@ -31,6 +31,15 @@ export class CreateDisputeDto {
   @IsUUID()
   serviceBookingId?: string;
 
+  @ApiPropertyOptional({
+    description:
+      'ID da estadia num imóvel. Indica exactamente um de bookingId, serviceBookingId ou stayId.',
+  })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsUUID()
+  stayId?: string;
+
   @ApiProperty({ description: 'ID do pagamento associado' })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsUUID()

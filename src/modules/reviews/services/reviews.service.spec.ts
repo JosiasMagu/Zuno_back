@@ -928,6 +928,7 @@ describe('ReviewsService', () => {
             OR: [
               { booking: { is: { ownerId: OWNER_ID } } },
               { serviceBooking: { is: { providerId: OWNER_ID } } },
+              { stay: { is: { ownerId: OWNER_ID } } },
             ],
           },
         }),
@@ -981,6 +982,7 @@ describe('ReviewsService', () => {
       OR: [
         { booking: { is: { ownerId: OWNER_ID } } },
         { serviceBooking: { is: { providerId: OWNER_ID } } },
+        { stay: { is: { ownerId: OWNER_ID } } },
       ],
     };
     const asClient = {

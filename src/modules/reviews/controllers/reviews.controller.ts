@@ -136,6 +136,44 @@ export class ReviewsController {
     );
   }
 
+  // Avaliacoes de um imovel
+
+  @Get('properties/:propertyId/reviews')
+  @ApiOperation({
+    summary: 'Listar avaliações de um imóvel',
+    description:
+      'Público. Mostra as avaliações que os clientes deixaram às estadias no imóvel.',
+  })
+  @ApiParam({ name: 'propertyId' })
+  @ApiQuery({ name: 'page', required: false, example: 1 })
+  @ApiQuery({ name: 'limit', required: false, example: 10 })
+  @ApiResponse({ status: 200, description: 'Avaliações obtidas com sucesso.' })
+  @ApiResponse({ status: 404, description: 'Imóvel não encontrado.' })
+  findByProperty(
+    @Param('propertyId') propertyId: string,
+    @Query() query: FindReviewsQueryDto,
+  ) {
+    return this.reviewsService.findByProperty(propertyId, query);
+  }
+
+  // Verificar se pode avaliar uma estadia
+
+  @Get('stays/:stayId/can-review')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Verificar se o utilizador pode avaliar uma estadia',
+  })
+  @ApiParam({ name: 'stayId' })
+  @ApiResponse({ status: 200, description: 'Verificação concluída.' })
+  @ApiResponse({ status: 404, description: 'Estadia não encontrada.' })
+  canReviewStay(
+    @CurrentUser() user: { id: string },
+    @Param('stayId') stayId: string,
+  ) {
+    return this.reviewsService.canReviewStay(user.id, stayId);
+  }
+
   // Avaliacoes de um utilizador (como target)
 
   @Get('users/:userId/reviews')

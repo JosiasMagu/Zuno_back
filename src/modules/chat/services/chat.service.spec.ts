@@ -240,6 +240,7 @@ describe('ChatService', () => {
             ownerId: OWNER_ID,
             equipmentId: EQUIPMENT_ID,
             serviceId: null,
+            propertyId: null,
           },
         }),
       );
@@ -628,6 +629,7 @@ describe('ChatService', () => {
             ownerId: OWNER_ID,
             equipmentId: EQUIPMENT_ID,
             serviceId: null,
+            propertyId: null,
           },
         }),
       );
@@ -651,7 +653,7 @@ describe('ChatService', () => {
         }),
       ).rejects.toThrow(
         new ForbiddenException(
-          'Só podes escrever a um cliente que tenha uma reserva ou um pedido neste anúncio.',
+          'Só podes escrever a um cliente que tenha uma reserva, um pedido ou uma estadia neste anúncio.',
         ),
       );
       expect(prisma.conversation.create).not.toHaveBeenCalled();

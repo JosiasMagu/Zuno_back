@@ -254,6 +254,7 @@ export class CollectionsService {
         receiptNumber: true,
         booking: { select: { status: true } },
         serviceBooking: { select: { status: true } },
+        stay: { select: { status: true } },
       },
     });
 
@@ -480,9 +481,11 @@ export class CollectionsService {
         depositAmount: true,
         bookingId: true,
         serviceBookingId: true,
+        stayId: true,
         declaredReference: true,
         booking: { select: { status: true } },
         serviceBooking: { select: { status: true } },
+        stay: { select: { status: true } },
         disputes: OPEN_DISPUTE_SELECT,
       },
     });
@@ -581,6 +584,7 @@ export class CollectionsService {
       depositAmount: Prisma.Decimal;
       bookingId: string | null;
       serviceBookingId: string | null;
+      stayId: string | null;
     },
     money: ConfirmedMoney,
     expected: number,
@@ -595,6 +599,12 @@ export class CollectionsService {
     if (payment.serviceBookingId) {
       await tx.serviceBooking.update({
         where: { id: payment.serviceBookingId },
+        data: { expiresAt: null },
+      });
+    }
+    if (payment.stayId) {
+      await tx.stay.update({
+        where: { id: payment.stayId },
         data: { expiresAt: null },
       });
     }
@@ -633,7 +643,12 @@ export class CollectionsService {
   private reservationAwaitsPayment(payment: {
     booking: { status: BookingStatus } | null;
     serviceBooking: { status: ServiceBookingStatus } | null;
+    stay: { status: BookingStatus } | null;
   }): boolean {
+    if (payment.stay) {
+      return payment.stay.status === BookingStatus.CONFIRMED;
+    }
+
     return payment.booking
       ? payment.booking.status === BookingStatus.CONFIRMED
       : payment.serviceBooking?.status === ServiceBookingStatus.PENDING;

@@ -2,6 +2,7 @@ import {
   AuditAction,
   EquipmentStatus,
   Prisma,
+  PropertyStatus,
   ServiceStatus,
 } from '@prisma/client';
 
@@ -20,6 +21,7 @@ const txMock = {
   user: { update: jest.fn() },
   equipment: { updateMany: jest.fn() },
   service: { updateMany: jest.fn() },
+  property: { updateMany: jest.fn() },
 };
 const tx = txMock as unknown as Prisma.TransactionClient;
 
@@ -53,6 +55,7 @@ describe('issueProviderStrike', () => {
         userId: PROVIDER_ID,
         bookingId: BOOKING_ID,
         serviceBookingId: null,
+        stayId: null,
         reason: 'Cancelamento de reserva confirmada.',
       },
     });
@@ -71,6 +74,7 @@ describe('issueProviderStrike', () => {
         userId: PROVIDER_ID,
         bookingId: null,
         serviceBookingId: SERVICE_BOOKING_ID,
+        stayId: null,
         reason: 'Cancelamento de serviço já pago.',
       },
     });
@@ -159,5 +163,39 @@ describe('issueProviderStrike', () => {
       where: { providerId: PROVIDER_ID, status: ServiceStatus.ACTIVE },
       data: { isActive: false },
     });
+  });
+
+  it('pauses the active properties of a suspended provider', async () => {
+    txMock.providerStrike.count.mockResolvedValue(3);
+
+    await issueProviderStrike(tx, audit, STRIKE);
+
+    expect(txMock.property.updateMany).toHaveBeenCalledWith({
+      where: { ownerId: PROVIDER_ID, status: PropertyStatus.ACTIVE },
+      data: { status: PropertyStatus.PAUSED },
+    });
+  });
+
+  it('records the strike against the stay', async () => {
+    await issueProviderStrike(tx, audit, {
+      providerId: PROVIDER_ID,
+      actorId: PROVIDER_ID,
+      stayId: 'stay-uuid-001',
+      reason: 'Cancelamento de estadia confirmada.',
+    });
+
+    expect(txMock.providerStrike.create).toHaveBeenCalledWith({
+      data: {
+        userId: PROVIDER_ID,
+        bookingId: null,
+        serviceBookingId: null,
+        stayId: 'stay-uuid-001',
+        reason: 'Cancelamento de estadia confirmada.',
+      },
+    });
+    expect(auditMock.record).toHaveBeenCalledWith(
+      expect.objectContaining({ metadata: { stayId: 'stay-uuid-001' } }),
+      tx,
+    );
   });
 });

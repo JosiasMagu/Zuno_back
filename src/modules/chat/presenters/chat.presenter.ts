@@ -5,6 +5,7 @@ type ConversationEntity = {
   ownerId: string;
   equipmentId: string | null;
   serviceId?: string | null;
+  propertyId?: string | null;
   lastMessage: string | null;
   lastMessageAt: Date | null;
   createdAt: Date;
@@ -12,6 +13,7 @@ type ConversationEntity = {
   owner: { id: string; name: string; avatarUrl: string | null };
   equipment: { id: string; title: string; photos: { url: string }[] } | null;
   service?: { id: string; title: string; photos: { url: string }[] } | null;
+  property?: { id: string; title: string; photos: { url: string }[] } | null;
   _count?: { messages: number };
 };
 
@@ -28,12 +30,13 @@ type MessageEntity = {
 export class ChatPresenter {
   static toConversation(conv: ConversationEntity, currentUserId: string) {
     const other = conv.clientId === currentUserId ? conv.owner : conv.client;
-    const subject = conv.equipment ?? conv.service ?? null;
+    const subject = conv.equipment ?? conv.service ?? conv.property ?? null;
 
     return {
       id: conv.id,
       equipmentId: conv.equipmentId,
       serviceId: conv.serviceId ?? null,
+      propertyId: conv.propertyId ?? null,
       equipmentTitle: subject?.title ?? null,
       equipmentImage: subject?.photos?.[0]?.url ?? null,
       other: {

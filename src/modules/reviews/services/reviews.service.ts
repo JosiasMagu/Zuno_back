@@ -65,6 +65,7 @@ interface FinishedReservation {
 interface RatedRows {
   equipmentId?: string;
   serviceId?: string;
+  propertyId?: string;
   providerId?: string;
   clientId?: string;
 }
@@ -114,17 +115,21 @@ export class ReviewsService {
   }
 
   async create(userId: string, dto: CreateReviewDto) {
-    const hasBooking = Boolean(dto.bookingId);
-    const hasServiceBooking = Boolean(dto.serviceBookingId);
+    const targets = [dto.bookingId, dto.serviceBookingId, dto.stayId].filter(
+      Boolean,
+    );
 
-    if (hasBooking === hasServiceBooking) {
+    if (targets.length !== 1) {
       throw new BadRequestException(
-        'Forneça exactamente um de bookingId ou serviceBookingId.',
+        'Forneça exactamente um de bookingId, serviceBookingId ou stayId.',
       );
     }
 
-    if (hasBooking) {
-      return this.createForBooking(userId, dto.bookingId as string, dto);
+    if (dto.bookingId) {
+      return this.createForBooking(userId, dto.bookingId, dto);
+    }
+    if (dto.stayId) {
+      return this.createForStay(userId, dto.stayId, dto);
     }
     return this.createForServiceBooking(
       userId,
@@ -295,6 +300,139 @@ export class ReviewsService {
     };
   }
 
+  /**
+   * Avaliação de uma estadia. O cliente avalia o imóvel (e com ele o dono);
+   * o dono avalia o cliente. As regras são as do aluguer de equipamento.
+   */
+  private async createForStay(
+    userId: string,
+    stayId: string,
+    dto: CreateReviewDto,
+  ) {
+    const stay = await this.prisma.stay.findUnique({
+      where: { id: stayId },
+      select: {
+        id: true,
+        clientId: true,
+        ownerId: true,
+        propertyId: true,
+        status: true,
+        payment: { select: PAYMENT_OUTCOME_SELECT },
+      },
+    });
+
+    if (!stay) {
+      throw new NotFoundException('Estadia não encontrada.');
+    }
+
+    if (!REVIEWABLE_BOOKING_STATUSES.includes(stay.status)) {
+      throw new BadRequestException(
+        'Só é possível avaliar estadias concluídas ou canceladas.',
+      );
+    }
+
+    this.assertMoneyWasAtStake(stay.payment);
+
+    this.assertAuthorRole(userId, dto.authorRole, {
+      clientId: stay.clientId,
+      providerId: stay.ownerId,
+    });
+
+    await this.assertSomethingToReview(dto.authorRole, {
+      finished:
+        stay.status === BookingStatus.COMPLETED ? 'completed' : 'cancelled',
+      payment: stay.payment,
+      strikeWhere: { stayId },
+    });
+
+    const existing = await this.prisma.review.findFirst({
+      where: { stayId, authorId: userId },
+    });
+
+    if (existing) {
+      throw new BadRequestException(ALREADY_REVIEWED);
+    }
+
+    const byClient = dto.authorRole === ReviewAuthorRole.CLIENT;
+
+    const review = await this.saveReview(
+      {
+        stayId,
+        authorId: userId,
+        targetId: byClient ? stay.propertyId : stay.clientId,
+        authorRole: dto.authorRole,
+        rating: dto.rating,
+        comment: dto.comment,
+      },
+      byClient
+        ? { propertyId: stay.propertyId, providerId: stay.ownerId }
+        : { clientId: stay.clientId },
+    );
+
+    void this.notifyReviewTarget(
+      byClient ? stay.ownerId : stay.clientId,
+      dto.rating,
+      review.id,
+    );
+
+    return {
+      message: 'Avaliação submetida com sucesso.',
+      data: ReviewPresenter.toItem(review),
+    };
+  }
+
+  async findByProperty(propertyId: string, query: FindReviewsQueryDto) {
+    const property = await this.prisma.property.findUnique({
+      where: { id: propertyId },
+      select: { id: true },
+    });
+
+    if (!property) {
+      throw new NotFoundException('Imóvel não encontrado.');
+    }
+
+    return this.paginate(
+      {
+        targetId: propertyId,
+        authorRole: ReviewAuthorRole.CLIENT,
+        stayId: { not: null },
+      },
+      query,
+    );
+  }
+
+  async canReviewStay(userId: string, stayId: string) {
+    const stay = await this.prisma.stay.findUnique({
+      where: { id: stayId },
+      select: {
+        id: true,
+        clientId: true,
+        ownerId: true,
+        status: true,
+        payment: { select: PAYMENT_OUTCOME_SELECT },
+      },
+    });
+
+    if (!stay) {
+      throw new NotFoundException('Estadia não encontrada.');
+    }
+
+    return this.evaluateCanReview({
+      userId,
+      participants: { clientId: stay.clientId, providerId: stay.ownerId },
+      statusAllowed: REVIEWABLE_BOOKING_STATUSES.includes(stay.status),
+      wasPaid: Boolean(stay.payment?.heldAt),
+      reviewers: () =>
+        this.reviewersOf({
+          finished:
+            stay.status === BookingStatus.COMPLETED ? 'completed' : 'cancelled',
+          payment: stay.payment,
+          strikeWhere: { stayId },
+        }),
+      existingReviewWhere: { stayId, authorId: userId },
+    });
+  }
+
   async findByEquipment(equipmentId: string, query: FindReviewsQueryDto) {
     const equipment = await this.prisma.equipment.findUnique({
       where: { id: equipmentId },
@@ -375,6 +513,7 @@ export class ReviewsService {
       OR: [
         { booking: { is: { ownerId: userId } } },
         { serviceBooking: { is: { providerId: userId } } },
+        { stay: { is: { ownerId: userId } } },
       ],
     };
   }
@@ -408,6 +547,9 @@ export class ReviewsService {
         if (rated.serviceId) {
           await this.recalculateServiceRating(tx, rated.serviceId);
         }
+        if (rated.propertyId) {
+          await this.recalculatePropertyRating(tx, rated.propertyId);
+        }
         if (rated.providerId) {
           await this.recalculateProviderRating(tx, rated.providerId);
         }
@@ -437,6 +579,9 @@ export class ReviewsService {
     }
     if (rated.serviceId) {
       await tx.$queryRaw`SELECT 1 FROM "Service" WHERE "id" = ${rated.serviceId} FOR UPDATE`;
+    }
+    if (rated.propertyId) {
+      await tx.$queryRaw`SELECT 1 FROM "Property" WHERE "id" = ${rated.propertyId} FOR UPDATE`;
     }
 
     const userId = rated.providerId ?? rated.clientId;
@@ -756,6 +901,26 @@ export class ReviewsService {
 
     await tx.service.update({
       where: { id: serviceId },
+      data: {
+        totalRating: result._avg?.rating ?? null,
+        totalReviews: result._count?.rating ?? 0,
+      },
+    });
+  }
+
+  private async recalculatePropertyRating(tx: TxClient, propertyId: string) {
+    const result = await tx.review.aggregate({
+      where: {
+        targetId: propertyId,
+        authorRole: ReviewAuthorRole.CLIENT,
+        stayId: { not: null },
+      },
+      _avg: { rating: true },
+      _count: { rating: true },
+    });
+
+    await tx.property.update({
+      where: { id: propertyId },
       data: {
         totalRating: result._avg?.rating ?? null,
         totalReviews: result._count?.rating ?? 0,

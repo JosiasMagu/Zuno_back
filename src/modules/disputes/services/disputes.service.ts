@@ -47,6 +47,7 @@ import {
 import { itemFailureOf } from '../../../shared/scheduling/job-failures';
 import { processDue } from '../../../shared/scheduling/process-due';
 import { depositClaimDeadline } from '../../bookings/booking-deadlines';
+import { stayDepositClaimDeadline } from '../../stays/stay-rules';
 import { assertNotPartyToPayment } from '../../payments/money-controls';
 import { RENTAL_PAID_OUT_STATUSES } from '../../payments/payment-states';
 import { EscrowRefundService } from '../../payments/services/escrow-refund.service';
@@ -89,6 +90,16 @@ const DISPUTE_FULL_INCLUDE = {
       providerId: true,
     },
   },
+  stay: {
+    select: {
+      id: true,
+      status: true,
+      checkIn: true,
+      checkOut: true,
+      clientId: true,
+      ownerId: true,
+    },
+  },
   payment: {
     select: {
       id: true,
@@ -107,6 +118,7 @@ const DISPUTE_FULL_INCLUDE = {
 const DISPUTE_FOR_RESOLUTION_INCLUDE = {
   booking: true,
   serviceBooking: true,
+  stay: true,
   payment: true,
 } satisfies Prisma.DisputeInclude;
 
@@ -202,16 +214,21 @@ export class DisputesService {
 
     const bookingId = dto.bookingId?.trim();
     const serviceBookingId = dto.serviceBookingId?.trim();
+    const stayId = dto.stayId?.trim();
     const paymentId = dto.paymentId!.trim();
 
-    if ((!bookingId && !serviceBookingId) || (bookingId && serviceBookingId)) {
+    const targets = [bookingId, serviceBookingId, stayId].filter(Boolean);
+    if (targets.length !== 1) {
       throw new BadRequestException(
-        'Forneça exactamente um de bookingId ou serviceBookingId.',
+        'Forneça exactamente um de bookingId, serviceBookingId ou stayId.',
       );
     }
 
     if (bookingId) {
       return this.createBookingDispute(userId, bookingId, paymentId, dto);
+    }
+    if (stayId) {
+      return this.createStayDispute(userId, stayId, paymentId, dto);
     }
     return this.createServiceBookingDispute(
       userId,
@@ -309,6 +326,104 @@ export class DisputesService {
         paymentId: payment.id,
         reason: dto.reason,
       },
+    });
+
+    void this.notifier.opened(dispute.id);
+
+    return {
+      message: 'Disputa criada com sucesso.',
+      data: DisputePresenter.toDetails(dispute),
+    };
+  }
+
+  /**
+   * Disputa do pagamento de uma estadia: a casa não corresponde ao anúncio,
+   * as chaves não foram entregues. Só com o dinheiro retido, como no aluguer.
+   */
+  private async createStayDispute(
+    userId: string,
+    stayId: string,
+    paymentId: string,
+    dto: CreateDisputeDto,
+  ) {
+    const stay = await this.prisma.stay.findUnique({
+      where: { id: stayId },
+      include: { payment: true, disputes: OPEN_DISPUTE_SELECT },
+    });
+
+    if (!stay) {
+      throw new NotFoundException('Estadia não encontrada.');
+    }
+
+    if (!stay.payment) {
+      throw new BadRequestException(
+        'Esta estadia ainda não possui pagamento associado.',
+      );
+    }
+
+    const payment = stay.payment;
+
+    if (payment.id !== paymentId) {
+      throw new BadRequestException(
+        'O pagamento informado não corresponde à estadia.',
+      );
+    }
+
+    if (stay.clientId !== userId && stay.ownerId !== userId) {
+      throw new ForbiddenException(
+        'Não tens permissão para abrir disputa nesta estadia.',
+      );
+    }
+
+    if (stay.disputes.length > 0) {
+      throw new BadRequestException(ALREADY_OPEN);
+    }
+    await this.assertDisputesWithinLimit(
+      userId,
+      payment.id,
+      DisputeType.PAYMENT,
+    );
+
+    if (payment.status !== PaymentStatus.HELD) {
+      throw new BadRequestException(
+        'O estado atual do pagamento não permite abrir disputa.',
+      );
+    }
+
+    const dispute = await runSerializable(
+      this.prisma,
+      async (tx) => {
+        await this.assertStillDisputable(tx, payment.id);
+        await tx.stay.update({
+          where: { id: stay.id },
+          data: { status: BookingStatus.DISPUTED },
+        });
+
+        return tx.dispute.create({
+          data: {
+            stayId: stay.id,
+            paymentId: payment.id,
+            openedBy: userId,
+            reason: dto.reason!,
+            description: dto.description!.trim(),
+            evidenceUrls: dto.evidenceUrls ?? [],
+            status: DisputeStatus.AWAITING_OWNER,
+            responseDeadline: responseDeadline(new Date()),
+          },
+          include: DISPUTE_FULL_INCLUDE,
+        });
+      },
+      openingConflict,
+    );
+
+    this.metrics.businessEvents.inc({ event: 'dispute_opened' });
+
+    await this.audit.record({
+      action: AuditAction.DISPUTE_OPENED,
+      actorId: userId,
+      targetType: 'Dispute',
+      targetId: dispute.id,
+      metadata: { stayId: stay.id, paymentId: payment.id, reason: dto.reason },
     });
 
     void this.notifier.opened(dispute.id);
@@ -426,8 +541,21 @@ export class DisputesService {
   async claimDeposit(userId: string, dto: ClaimDepositDto) {
     this.assertOwnEvidence(userId, dto.evidenceUrls);
 
+    const bookingId = dto.bookingId?.trim();
+    const stayId = dto.stayId?.trim();
+
+    if (Boolean(bookingId) === Boolean(stayId)) {
+      throw new BadRequestException(
+        'Forneça exactamente um de bookingId ou stayId.',
+      );
+    }
+
+    if (stayId) {
+      return this.claimStayDeposit(userId, stayId, dto);
+    }
+
     const booking = await this.prisma.booking.findUnique({
-      where: { id: dto.bookingId.trim() },
+      where: { id: bookingId },
       include: { payment: true, disputes: OPEN_DISPUTE_SELECT },
     });
 
@@ -527,6 +655,117 @@ export class DisputesService {
     };
   }
 
+  /**
+   * O dono reclama a caução de uma estadia por dano na casa. Só com a estadia
+   * a decorrer (antes de confirmar a saída), as noites já pagas ao dono, a
+   * caução retida e dentro da janela depois da saída.
+   */
+  private async claimStayDeposit(
+    userId: string,
+    stayId: string,
+    dto: ClaimDepositDto,
+  ) {
+    const stay = await this.prisma.stay.findUnique({
+      where: { id: stayId },
+      include: { payment: true, disputes: OPEN_DISPUTE_SELECT },
+    });
+
+    if (!stay) {
+      throw new NotFoundException('Estadia não encontrada.');
+    }
+
+    if (stay.ownerId !== userId) {
+      throw new ForbiddenException(
+        'Só o dono do imóvel pode reclamar a caução.',
+      );
+    }
+
+    if (stay.status !== BookingStatus.ACTIVE) {
+      throw new BadRequestException(
+        'A caução só pode ser reclamada enquanto a estadia está a decorrer (antes de confirmar a saída).',
+      );
+    }
+
+    if (stay.disputes.length > 0) {
+      throw new BadRequestException(ALREADY_OPEN);
+    }
+
+    const payment = stay.payment;
+
+    if (!payment || !RENTAL_PAID_OUT_STATUSES.includes(payment.status)) {
+      throw new BadRequestException(
+        'O estado atual do pagamento não permite reclamar a caução.',
+      );
+    }
+
+    if (
+      payment.depositStatus !== DepositStatus.HELD ||
+      Number(payment.depositAmount) <= 0
+    ) {
+      throw new BadRequestException(
+        'Esta estadia não tem caução retida para reclamar.',
+      );
+    }
+    await this.assertDisputesWithinLimit(
+      userId,
+      payment.id,
+      DisputeType.DEPOSIT,
+    );
+
+    if (new Date() > stayDepositClaimDeadline(stay)) {
+      throw new BadRequestException(
+        'A janela de reclamação da caução já expirou.',
+      );
+    }
+
+    const dispute = await runSerializable(
+      this.prisma,
+      async (tx) => {
+        await this.assertStayDepositStillClaimable(tx, stay.id);
+        await tx.stay.update({
+          where: { id: stay.id },
+          data: { status: BookingStatus.DISPUTED },
+        });
+
+        return tx.dispute.create({
+          data: {
+            stayId: stay.id,
+            paymentId: payment.id,
+            openedBy: userId,
+            type: DisputeType.DEPOSIT,
+            reason: dto.reason ?? DisputeReason.DAMAGED,
+            description: dto.description.trim(),
+            evidenceUrls: dto.evidenceUrls ?? [],
+            // O cliente também é ouvido antes de o admin decidir.
+            status: DisputeStatus.AWAITING_OWNER,
+            responseDeadline: responseDeadline(new Date()),
+          },
+          include: DISPUTE_FULL_INCLUDE,
+        });
+      },
+      openingConflict,
+    );
+
+    this.metrics.businessEvents.inc({ event: 'dispute_opened' });
+
+    await this.audit.record({
+      action: AuditAction.DEPOSIT_CLAIM_OPENED,
+      actorId: userId,
+      targetType: 'Dispute',
+      targetId: dispute.id,
+      amount: payment.depositAmount,
+      metadata: { stayId: stay.id, paymentId: payment.id },
+    });
+
+    void this.notifier.opened(dispute.id);
+
+    return {
+      message:
+        'Reclamação da caução registada. O cliente pode responder antes de um administrador decidir.',
+      data: DisputePresenter.toDetails(dispute),
+    };
+  }
+
   async findMyDisputes(userId: string, query: FindDisputesQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 10;
@@ -553,6 +792,8 @@ export class DisputesService {
               { booking: { ownerId: userId } },
               { serviceBooking: { clientId: userId } },
               { serviceBooking: { providerId: userId } },
+              { stay: { clientId: userId } },
+              { stay: { ownerId: userId } },
             ],
             ...(query.status ? { status: query.status } : {}),
           };
@@ -622,7 +863,11 @@ export class DisputesService {
   private disputeParties(dispute: {
     booking?: { clientId: string; ownerId: string } | null;
     serviceBooking?: { clientId: string; providerId: string } | null;
+    stay?: { clientId: string; ownerId: string } | null;
   }): { clientId: string | null; ownerId: string | null } {
+    if (dispute.stay) {
+      return { clientId: dispute.stay.clientId, ownerId: dispute.stay.ownerId };
+    }
     if (dispute.booking) {
       return {
         clientId: dispute.booking.clientId,
@@ -654,6 +899,7 @@ export class DisputesService {
         respondedAt: true,
         booking: { select: { clientId: true, ownerId: true } },
         serviceBooking: { select: { clientId: true, providerId: true } },
+        stay: { select: { clientId: true, ownerId: true } },
       },
     });
 
@@ -838,6 +1084,7 @@ export class DisputesService {
             completedAt: true,
           },
         },
+        stay: { select: { id: true, status: true } },
       },
     });
 
@@ -850,6 +1097,12 @@ export class DisputesService {
     if (fresh.booking?.status === BookingStatus.DISPUTED) {
       await tx.booking.update({
         where: { id: fresh.booking.id },
+        data: { status: rentalStatusBeforeDispute(fresh.type) },
+      });
+    } else if (fresh.stay?.status === BookingStatus.DISPUTED) {
+      // Uma estadia passa pelos mesmos dois checkpoints de um aluguer.
+      await tx.stay.update({
+        where: { id: fresh.stay.id },
         data: { status: rentalStatusBeforeDispute(fresh.type) },
       });
     } else if (fresh.serviceBooking?.status === ServiceBookingStatus.DISPUTED) {
@@ -1138,6 +1391,36 @@ export class DisputesService {
     }
   }
 
+  /** Como `assertDepositStillClaimable`, para uma estadia. */
+  private async assertStayDepositStillClaimable(
+    tx: Prisma.TransactionClient,
+    stayId: string,
+  ) {
+    const fresh = await tx.stay.findUnique({
+      where: { id: stayId },
+      select: {
+        status: true,
+        disputes: OPEN_DISPUTE_SELECT,
+        payment: { select: { status: true, depositStatus: true } },
+      },
+    });
+
+    if (fresh && fresh.disputes.length > 0) {
+      throw new BadRequestException(ALREADY_OPEN);
+    }
+
+    const depositIsHeld =
+      fresh?.status === BookingStatus.ACTIVE &&
+      fresh.payment?.depositStatus === DepositStatus.HELD &&
+      RENTAL_PAID_OUT_STATUSES.includes(fresh.payment.status);
+
+    if (!depositIsHeld) {
+      throw new BadRequestException(
+        'A estadia mudou de estado e a caução já não pode ser reclamada.',
+      );
+    }
+  }
+
   private assertPaymentResolvable(
     type: DisputeType,
     payment: { status: PaymentStatus; depositStatus: DepositStatus },
@@ -1181,7 +1464,7 @@ export class DisputesService {
 
     this.assertReadyToResolve(dispute.status);
 
-    if (!dispute.booking && !dispute.serviceBooking) {
+    if (!dispute.booking && !dispute.serviceBooking && !dispute.stay) {
       throw new BadRequestException('Disputa sem reserva associada.');
     }
 
@@ -1216,6 +1499,11 @@ export class DisputesService {
         where: { id: dispute.booking.id },
         data: { status: BookingStatus.CANCELLED, ...cancellation },
       });
+    } else if (dispute.stay) {
+      await tx.stay.update({
+        where: { id: dispute.stay.id },
+        data: { status: BookingStatus.CANCELLED, ...cancellation },
+      });
     } else if (dispute.serviceBooking) {
       await tx.serviceBooking.update({
         where: { id: dispute.serviceBooking.id },
@@ -1235,6 +1523,14 @@ export class DisputesService {
         data: {
           status: BookingStatus.COMPLETED,
           returnConfirmedAt: new Date(),
+        },
+      });
+    } else if (dispute.stay) {
+      await tx.stay.update({
+        where: { id: dispute.stay.id },
+        data: {
+          status: BookingStatus.COMPLETED,
+          checkOutConfirmedAt: new Date(),
         },
       });
     } else if (dispute.serviceBooking) {
@@ -1613,6 +1909,16 @@ export class DisputesService {
       return;
     }
 
+    // Numa estadia, o dono ganhar a disputa do pagamento quer dizer que as
+    // chaves foram entregues: segue-se a saída e a caução, como num aluguer.
+    if (type === DisputeType.PAYMENT && dispute.stay) {
+      await tx.stay.update({
+        where: { id: dispute.stay.id },
+        data: { status: BookingStatus.ACTIVE, checkInConfirmedAt: new Date() },
+      });
+      return;
+    }
+
     await this.completeDisputedReservation(tx, dispute);
   }
 
@@ -1625,7 +1931,15 @@ export class DisputesService {
   private partiesOf(dispute: {
     booking?: { clientId: string; ownerId: string } | null;
     serviceBooking?: { clientId: string; providerId: string } | null;
+    stay?: { clientId: string; ownerId: string } | null;
   }): DisputeParties {
+    if (dispute.stay) {
+      return {
+        clientId: dispute.stay.clientId,
+        providerId: dispute.stay.ownerId,
+      };
+    }
+
     if (dispute.booking) {
       return {
         clientId: dispute.booking.clientId,

@@ -13,8 +13,10 @@ import { DisputesModule } from './modules/disputes/disputes.module';
 import { EquipmentModule } from './modules/equipment/equipment.module';
 import { HealthModule } from './modules/health/health.module';
 import { PaymentsModule } from './modules/payments/payments.module';
+import { PropertiesModule } from './modules/properties/properties.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { ServicesModule } from './modules/services/services.module';
+import { StaysModule } from './modules/stays/stays.module';
 import { UsersModule } from './modules/users/users.module';
 import { VerificationsModule } from './modules/verifications/verifications.module';
 import { AuditModule } from './shared/audit/audit.module';
@@ -55,6 +57,8 @@ import { SentryModule } from './shared/sentry/sentry.module';
     CategoriesModule,
     EquipmentModule,
     ServicesModule,
+    PropertiesModule,
+    StaysModule,
     BookingsModule,
     PaymentsModule,
     DisputesModule,

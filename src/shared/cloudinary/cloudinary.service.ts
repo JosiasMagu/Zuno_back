@@ -60,6 +60,16 @@ export class CloudinaryService {
     });
   }
 
+  async uploadPropertyPhoto(
+    file: Express.Multer.File,
+    propertyId: string,
+  ): Promise<{ url: string; publicId: string }> {
+    return this.upload(file, {
+      ...PHOTO,
+      folder: `zuno/properties/${propertyId}`,
+    });
+  }
+
   async uploadDisputeEvidence(
     file: Express.Multer.File,
     disputeId: string,

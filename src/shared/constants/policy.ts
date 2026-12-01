@@ -169,3 +169,50 @@ export const PROVIDER_OPERATION_STUCK_HOURS = 6;
 
 /** Horas ao fim das quais dinheiro por atribuir ainda por devolver é alerta. */
 export const UNALLOCATED_FUNDS_ALERT_HOURS = 48;
+
+// ─── Imóveis e estadias curtas (docs/IMOVEIS.md) ─────────────────────────────
+// O cancelamento das estadias segue a mesma política do aluguer de equipamento
+// (CANCELLATION_FREE_WINDOW_HOURS e LATE_CANCELLATION_RETENTION_PERCENT), e a
+// reclamação da caução a mesma janela (DEPOSIT_CLAIM_WINDOW_HOURS).
+
+/** Horas que o dono tem para confirmar ou recusar um pedido de estadia. */
+export const STAY_HOST_RESPONSE_HOURS = 24;
+
+/**
+ * Horas que uma estadia confirmada tem para ser paga, contadas da
+ * confirmação. Se a hora de entrada chegar primeiro, o prazo acaba aí.
+ */
+export const STAY_PAYMENT_WINDOW_HOURS = 24;
+
+/**
+ * Horas depois da hora de entrada ao fim das quais, sem o cliente confirmar
+ * as chaves nem abrir disputa, o sistema liberta o pagamento ao dono. Contam
+ * da hora de entrada ou da entrada do dinheiro no escrow, o que for mais tarde.
+ */
+export const STAY_AUTO_RELEASE_HOURS = 24;
+
+/** Noites que uma estadia pode ter. */
+export const STAY_MAX_NIGHTS = 90;
+
+/**
+ * Pedidos de estadia em aberto (à espera do dono ou do pagamento) que um
+ * cliente pode ter ao mesmo tempo. Um pedido não ocupa as noites, mas cada um
+ * dá trabalho a um dono.
+ */
+export const STAY_OPEN_REQUESTS_PER_CLIENT = 5;
+
+/** Tectos do anúncio de um imóvel, muito acima de qualquer casa real. */
+export const MAX_PROPERTY_ROOMS = 50;
+export const MAX_PROPERTY_GUESTS = 50;
+export const MAX_PROPERTY_AREA_M2 = 100_000;
+
+/** Meses de renda adiantada que o dono pode pedir num arrendamento. */
+export const MIN_ADVANCE_MONTHS = 1;
+export const MAX_ADVANCE_MONTHS = 6;
+
+/** Meses de caução e de duração mínima de um arrendamento. */
+export const MAX_DEPOSIT_MONTHS = 12;
+export const MAX_MIN_LEASE_MONTHS = 60;
+
+/** Dias que o calendário de disponibilidade mostra de uma vez. */
+export const AVAILABILITY_MAX_RANGE_DAYS = 366;

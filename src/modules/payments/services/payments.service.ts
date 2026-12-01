@@ -32,6 +32,7 @@ import {
   DELIVERY_AUTO_RELEASE_DAYS,
   roundMoney,
   SERVICE_AUTO_RELEASE_DAYS,
+  STAY_AUTO_RELEASE_HOURS,
 } from '../../../shared/constants/policy';
 import { PrismaService } from '../../../shared/db/prisma.service';
 import {
@@ -44,6 +45,7 @@ import {
 } from '../../../shared/db/serializable-transaction';
 import { itemFailureOf } from '../../../shared/scheduling/job-failures';
 import { processDue } from '../../../shared/scheduling/process-due';
+import { stayAutoReleaseAt } from '../../stays/stay-rules';
 import { InitiatePaymentDto } from '../dto/initiate-payment.dto';
 import { MarkPaymentHeldDto } from '../dto/mark-payment-held.dto';
 import { FindPaymentsQueryDto } from '../dto/find-payments-query.dto';
@@ -67,6 +69,10 @@ function daysAgo(days: number): Date {
   return date;
 }
 
+function hoursAgo(hours: number): Date {
+  return new Date(Date.now() - hours * HOUR_MS);
+}
+
 /** O mais tarde de dois instantes. */
 function later(a: Date, b: Date): Date {
   return a > b ? a : b;
@@ -79,8 +85,18 @@ const PAYMENT_WITH_PARTIES_INCLUDE = {
   serviceBooking: {
     select: { id: true, status: true, scheduledFor: true },
   },
+  stay: {
+    select: { id: true, checkIn: true, checkOut: true, status: true },
+  },
   client: { select: { id: true, name: true, avatarUrl: true } },
   owner: { select: { id: true, name: true, avatarUrl: true } },
+} satisfies Prisma.PaymentInclude;
+
+/** A reserva de um pagamento, no estado que as decisões sobre ele precisam. */
+const RESERVATION_STATUS_INCLUDE = {
+  booking: { select: { id: true, status: true } },
+  serviceBooking: { select: { id: true, status: true } },
+  stay: { select: { id: true, status: true } },
 } satisfies Prisma.PaymentInclude;
 
 /** O que a libertação e o reembolso precisam de saber do pagamento. */
@@ -90,13 +106,34 @@ interface PaymentToDecide {
   disputes: { id: string }[];
 }
 
-/** Uma operação sobre o pagamento de uma reserva, de aluguer ou de serviço. */
+/** Uma operação sobre o pagamento de uma reserva: aluguer, serviço ou estadia. */
 interface ReservationPaymentAction {
   paymentId: string;
   bookingId: string | null;
   serviceBookingId: string | null;
+  stayId: string | null;
   /** Quem pediu a acção. Null quando é o sistema a agir sozinho. */
   actorId: string | null;
+}
+
+/** A reserva de um pagamento, com o estado de cada tipo. */
+interface PaymentReservations {
+  booking: { status: BookingStatus } | null;
+  serviceBooking: { status: ServiceBookingStatus } | null;
+  stay: { status: BookingStatus } | null;
+}
+
+/** Os ids das reservas de um pagamento, para uma acção sobre ele. */
+function reservationIdsOf(payment: {
+  booking: { id: string } | null;
+  serviceBooking: { id: string } | null;
+  stay: { id: string } | null;
+}) {
+  return {
+    bookingId: payment.booking?.id ?? null,
+    serviceBookingId: payment.serviceBooking?.id ?? null,
+    stayId: payment.stay?.id ?? null,
+  };
 }
 
 /** Resposta a quem perdeu a corrida: outro pedido alterou o pagamento ao mesmo tempo. */
@@ -161,6 +198,87 @@ export class PaymentsService {
     };
   }
 
+  /**
+   * O cliente inicia o pagamento de uma estadia confirmada. Na estadia, o
+   * `rentalAmount` do pagamento é o valor das noites mais a limpeza: é o que
+   * vai ao dono no check-in, menos a taxa. A caução fica retida até à saída.
+   */
+  async initiateForStay(userId: string, stayId: string, method: PaymentMethod) {
+    const stay = await this.prisma.stay.findUnique({
+      where: { id: stayId },
+      include: { payment: true, disputes: OPEN_DISPUTE_SELECT },
+    });
+
+    if (!stay) {
+      throw new NotFoundException('Estadia não encontrada.');
+    }
+
+    if (stay.clientId !== userId) {
+      throw new ForbiddenException(
+        'Não tens permissão para iniciar o pagamento desta estadia.',
+      );
+    }
+
+    if (stay.status !== BookingStatus.CONFIRMED) {
+      throw new BadRequestException(
+        'Apenas estadias confirmadas pelo dono podem ter pagamento iniciado.',
+      );
+    }
+
+    if (stay.disputes.length > 0) {
+      throw new BadRequestException(
+        'Não é possível iniciar pagamento para uma estadia com disputa associada.',
+      );
+    }
+
+    if (stay.payment) {
+      throw new BadRequestException(
+        'Já existe um pagamento associado a esta estadia.',
+      );
+    }
+
+    const rentalAmount = roundMoney(
+      Number(stay.rentalAmount) + Number(stay.cleaningFee),
+    );
+    const receiptNumber = await this.generateUniqueReceiptNumber();
+
+    const payment = await this.prisma.payment.create({
+      data: {
+        stayId: stay.id,
+        clientId: stay.clientId,
+        ownerId: stay.ownerId,
+        rentalAmount,
+        depositAmount: stay.depositAmount,
+        platformFee: stay.platformFee,
+        totalCharged: stay.totalAmount,
+        ownerPayout: this.calculateOwnerPayout(
+          rentalAmount,
+          Number(stay.platformFee),
+        ),
+        currency: 'MZN',
+        method,
+        status: PaymentStatus.PENDING,
+        depositHeldAmount: stay.depositAmount,
+        receiptNumber,
+      },
+      include: PAYMENT_WITH_PARTIES_INCLUDE,
+    });
+
+    await this.audit.record({
+      action: AuditAction.PAYMENT_INITIATED,
+      actorId: userId,
+      targetType: 'Payment',
+      targetId: payment.id,
+      amount: payment.totalCharged,
+      metadata: { stayId: stay.id, method, receiptNumber },
+    });
+
+    return {
+      message: 'Pagamento iniciado com sucesso.',
+      data: PaymentPresenter.toListItem(payment),
+    };
+  }
+
   async findMyPayments(userId: string, query: FindPaymentsQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 10;
@@ -211,6 +329,9 @@ export class PaymentsService {
               status: true,
               scheduledFor: true,
             },
+          },
+          stay: {
+            select: { id: true, checkIn: true, checkOut: true, status: true },
           },
           owner: {
             select: {
@@ -266,6 +387,9 @@ export class PaymentsService {
             status: true,
             scheduledFor: true,
           },
+        },
+        stay: {
+          select: { id: true, checkIn: true, checkOut: true, status: true },
         },
         client: {
           select: {
@@ -358,8 +482,7 @@ export class PaymentsService {
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
       include: {
-        booking: { select: { id: true, status: true } },
-        serviceBooking: { select: { id: true, status: true } },
+        ...RESERVATION_STATUS_INCLUDE,
         disputes: OPEN_DISPUTE_SELECT,
       },
     });
@@ -369,7 +492,7 @@ export class PaymentsService {
     }
 
     this.assertHoldable(payment);
-    this.assertReservationNotCancelled(payment.booking, payment.serviceBooking);
+    this.assertReservationNotCancelled(payment);
 
     if (payment.disputes.length > 0) {
       throw new BadRequestException(
@@ -400,10 +523,7 @@ export class PaymentsService {
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
       include: {
-        booking: { select: { id: true, status: true, ownerId: true } },
-        serviceBooking: {
-          select: { id: true, status: true, providerId: true },
-        },
+        ...RESERVATION_STATUS_INCLUDE,
         disputes: OPEN_DISPUTE_SELECT,
       },
     });
@@ -434,18 +554,14 @@ export class PaymentsService {
 
     assertNotPayee(userId, payment);
     this.assertReleasable(payment);
-    this.assertReservationAllowsRelease(
-      payment.booking,
-      payment.serviceBooking,
-    );
+    this.assertReservationAllowsRelease(payment);
 
     const updatedPayment = await runSerializable(
       this.prisma,
       (tx) =>
         this.applyRelease(tx, {
           paymentId,
-          bookingId: payment.booking?.id ?? null,
-          serviceBookingId: payment.serviceBooking?.id ?? null,
+          ...reservationIdsOf(payment),
           actorId: userId,
         }),
       paymentConflict,
@@ -486,8 +602,7 @@ export class PaymentsService {
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
       include: {
-        booking: { select: { id: true, status: true } },
-        serviceBooking: { select: { id: true, status: true } },
+        ...RESERVATION_STATUS_INCLUDE,
         disputes: OPEN_DISPUTE_SELECT,
       },
     });
@@ -499,7 +614,7 @@ export class PaymentsService {
     assertNotPartyToPayment(userId, payment);
     this.assertRefundable(payment);
 
-    if (!payment.booking && !payment.serviceBooking) {
+    if (!payment.booking && !payment.serviceBooking && !payment.stay) {
       throw new BadRequestException('Pagamento sem reserva associada.');
     }
 
@@ -508,8 +623,7 @@ export class PaymentsService {
       (tx) =>
         this.applyRefund(tx, {
           paymentId,
-          bookingId: payment.booking?.id ?? null,
-          serviceBookingId: payment.serviceBooking?.id ?? null,
+          ...reservationIdsOf(payment),
           actorId: userId,
         }),
       paymentConflict,
@@ -538,13 +652,15 @@ export class PaymentsService {
    * Auto-release: o sistema libera os pagamentos retidos que ninguém
    * confirmou nem disputou dentro do prazo. Num aluguer, o prazo conta da
    * entrega prevista. Num serviço, conta de quando o provider o deu por
-   * concluído. Chamado pelo BookingsScheduler.
+   * concluído. Numa estadia, conta da hora de entrada. Chamado pelo
+   * BookingsScheduler.
    */
   async autoReleaseDue(): Promise<number> {
     // No aluguer, o prazo conta do início ou da entrada do dinheiro, o que
     // for mais tarde: quem pagou tarde tem o mesmo tempo para disputar.
     const rentalDeadline = daysAgo(DELIVERY_AUTO_RELEASE_DAYS);
     const serviceDeadline = daysAgo(SERVICE_AUTO_RELEASE_DAYS);
+    const stayDeadline = hoursAgo(STAY_AUTO_RELEASE_HOURS);
 
     return processDue({
       fetchBatch: (seenIds) =>
@@ -571,9 +687,22 @@ export class PaymentsService {
                   completedAt: { lte: serviceDeadline },
                 },
               },
+              {
+                heldAt: { lte: stayDeadline },
+                disputes: noDisputeBlockingSince(stayDeadline),
+                stay: {
+                  status: BookingStatus.CONFIRMED,
+                  checkInAt: { lte: stayDeadline },
+                },
+              },
             ],
           },
-          select: { id: true, bookingId: true, serviceBookingId: true },
+          select: {
+            id: true,
+            bookingId: true,
+            serviceBookingId: true,
+            stayId: true,
+          },
           orderBy: { heldAt: 'asc' },
           take: JOB_BATCH_SIZE,
         }),
@@ -590,6 +719,7 @@ export class PaymentsService {
     id: string;
     bookingId: string | null;
     serviceBookingId: string | null;
+    stayId: string | null;
   }): Promise<void> {
     const released = await runSerializable(
       this.prisma,
@@ -598,6 +728,7 @@ export class PaymentsService {
           paymentId: payment.id,
           bookingId: payment.bookingId,
           serviceBookingId: payment.serviceBookingId,
+          stayId: payment.stayId,
           actorId: null,
         }),
       // Se alguém mexeu no pagamento ao mesmo tempo, fica para a hora seguinte.
@@ -613,7 +744,9 @@ export class PaymentsService {
       metadata: {
         reason: payment.serviceBookingId
           ? 'service_confirmation_window_expired'
-          : 'delivery_confirmation_window_expired',
+          : payment.stayId
+            ? 'check_in_confirmation_window_expired'
+            : 'delivery_confirmation_window_expired',
       },
     });
 
@@ -633,6 +766,9 @@ export class PaymentsService {
     );
     const serviceCutoff = new Date(
       daysAgo(SERVICE_AUTO_RELEASE_DAYS).getTime() + horizonMs,
+    );
+    const stayCutoff = new Date(
+      hoursAgo(STAY_AUTO_RELEASE_HOURS).getTime() + horizonMs,
     );
 
     return processDue({
@@ -658,6 +794,14 @@ export class PaymentsService {
                   completedAt: { lte: serviceCutoff },
                 },
               },
+              {
+                heldAt: { lte: stayCutoff },
+                disputes: noDisputeBlockingSince(stayCutoff),
+                stay: {
+                  status: BookingStatus.CONFIRMED,
+                  checkInAt: { lte: stayCutoff },
+                },
+              },
             ],
           },
           select: {
@@ -665,6 +809,7 @@ export class PaymentsService {
             heldAt: true,
             booking: { select: { startDate: true } },
             serviceBooking: { select: { completedAt: true } },
+            stay: { select: { checkInAt: true } },
           },
           orderBy: { heldAt: 'asc' },
           take: JOB_BATCH_SIZE,
@@ -679,6 +824,7 @@ export class PaymentsService {
     heldAt: Date | null;
     booking: { startDate: Date } | null;
     serviceBooking: { completedAt: Date | null } | null;
+    stay: { checkInAt: Date } | null;
   }) {
     // A condição repete-se na escrita: o lembrete sai uma vez só.
     const { count } = await this.prisma.payment.updateMany({
@@ -689,18 +835,20 @@ export class PaymentsService {
       return;
     }
 
-    const releaseAt = payment.booking
-      ? new Date(
-          later(
-            payment.heldAt ?? new Date(),
-            payment.booking.startDate,
-          ).getTime() +
-            DELIVERY_AUTO_RELEASE_DAYS * DAY_MS,
-        )
-      : new Date(
-          (payment.serviceBooking?.completedAt ?? new Date()).getTime() +
-            SERVICE_AUTO_RELEASE_DAYS * DAY_MS,
-        );
+    const releaseAt = payment.stay
+      ? stayAutoReleaseAt(payment.stay.checkInAt, payment.heldAt)
+      : payment.booking
+        ? new Date(
+            later(
+              payment.heldAt ?? new Date(),
+              payment.booking.startDate,
+            ).getTime() +
+              DELIVERY_AUTO_RELEASE_DAYS * DAY_MS,
+          )
+        : new Date(
+            (payment.serviceBooking?.completedAt ?? new Date()).getTime() +
+              SERVICE_AUTO_RELEASE_DAYS * DAY_MS,
+          );
 
     void this.notifier.autoReleaseReminder(payment.id, releaseAt);
   }
@@ -770,17 +918,19 @@ export class PaymentsService {
     }
   }
 
-  private assertReservationNotCancelled(
-    booking: { status: BookingStatus } | null,
-    serviceBooking: { status: ServiceBookingStatus } | null,
-  ) {
-    if (!booking && !serviceBooking) {
+  private assertReservationNotCancelled({
+    booking,
+    serviceBooking,
+    stay,
+  }: PaymentReservations) {
+    if (!booking && !serviceBooking && !stay) {
       throw new BadRequestException('Pagamento sem reserva associada.');
     }
 
-    const cancelled = booking
-      ? booking.status === BookingStatus.CANCELLED
-      : serviceBooking?.status === ServiceBookingStatus.CANCELLED;
+    const cancelled =
+      booking?.status === BookingStatus.CANCELLED ||
+      stay?.status === BookingStatus.CANCELLED ||
+      serviceBooking?.status === ServiceBookingStatus.CANCELLED;
 
     if (cancelled) {
       throw new BadRequestException(
@@ -807,13 +957,24 @@ export class PaymentsService {
 
   /**
    * Num aluguer, o release é a confirmação da entrega, por isso a reserva tem
-   * de estar CONFIRMED. Num serviço, o cliente libera depois de o provider o
+   * de estar CONFIRMED; numa estadia é a confirmação das chaves, também com a
+   * estadia CONFIRMED. Num serviço, o cliente libera depois de o provider o
    * concluir, ou ainda durante a execução.
    */
-  private assertReservationAllowsRelease(
-    booking: { status: BookingStatus } | null,
-    serviceBooking: { status: ServiceBookingStatus } | null,
-  ) {
+  private assertReservationAllowsRelease({
+    booking,
+    serviceBooking,
+    stay,
+  }: PaymentReservations) {
+    if (stay) {
+      if (stay.status !== BookingStatus.CONFIRMED) {
+        throw new BadRequestException(
+          'O estado atual da estadia não permite liberação do pagamento.',
+        );
+      }
+      return;
+    }
+
     if (booking) {
       if (booking.status !== BookingStatus.CONFIRMED) {
         throw new BadRequestException(
@@ -845,7 +1006,7 @@ export class PaymentsService {
     tx: Prisma.TransactionClient,
     release: ReservationPaymentAction,
   ) {
-    const { paymentId, bookingId, serviceBookingId, actorId } = release;
+    const { paymentId, bookingId, stayId, actorId } = release;
 
     const fresh = await tx.payment.findUnique({
       where: { id: paymentId },
@@ -860,7 +1021,7 @@ export class PaymentsService {
     });
     this.assertReleasable(fresh);
 
-    await this.markReservationDelivered(tx, bookingId, serviceBookingId);
+    await this.markReservationDelivered(tx, release);
 
     const providerPayout = roundMoney(Number(fresh.ownerPayout ?? 0));
     const depositAmount = roundMoney(Number(fresh.depositAmount ?? 0));
@@ -875,9 +1036,11 @@ export class PaymentsService {
       actorId,
     });
 
-    // Num aluguer com depósito, este continua retido até à devolução do
-    // equipamento. Nos outros casos nada fica no escrow depois do release.
-    const keepsDepositHeld = bookingId !== null && depositAmount > 0;
+    // Num aluguer ou numa estadia com depósito, este continua retido até à
+    // devolução do equipamento ou à saída da casa. Num serviço nada fica no
+    // escrow depois do release.
+    const keepsDepositHeld =
+      (bookingId !== null || stayId !== null) && depositAmount > 0;
 
     return tx.payment.update({
       where: { id: paymentId },
@@ -941,15 +1104,30 @@ export class PaymentsService {
   }
 
   /**
-   * O equipamento passa a estar com o cliente (reserva ACTIVE), ou o serviço
-   * fica dado como concluído.
+   * O equipamento passa a estar com o cliente (reserva ACTIVE), o cliente
+   * recebeu as chaves da casa (estadia ACTIVE), ou o serviço fica dado como
+   * concluído.
    */
   private async markReservationDelivered(
     tx: Prisma.TransactionClient,
-    bookingId: string | null,
-    serviceBookingId: string | null,
+    { bookingId, serviceBookingId, stayId }: ReservationPaymentAction,
   ) {
-    if (bookingId) {
+    if (stayId) {
+      const stay = await tx.stay.findUnique({
+        where: { id: stayId },
+        select: { status: true },
+      });
+      this.assertReservationAllowsRelease({
+        booking: null,
+        serviceBooking: null,
+        stay,
+      });
+
+      await tx.stay.update({
+        where: { id: stayId },
+        data: { status: BookingStatus.ACTIVE, checkInConfirmedAt: new Date() },
+      });
+    } else if (bookingId) {
       await tx.booking.update({
         where: { id: bookingId },
         data: {
@@ -962,7 +1140,11 @@ export class PaymentsService {
         where: { id: serviceBookingId },
         select: { status: true, completedAt: true },
       });
-      this.assertReservationAllowsRelease(null, serviceBooking);
+      this.assertReservationAllowsRelease({
+        booking: null,
+        serviceBooking,
+        stay: null,
+      });
 
       await tx.serviceBooking.update({
         where: { id: serviceBookingId },
@@ -1004,7 +1186,7 @@ export class PaymentsService {
     tx: Prisma.TransactionClient,
     refund: ReservationPaymentAction,
   ) {
-    const { paymentId, bookingId, serviceBookingId, actorId } = refund;
+    const { paymentId, actorId } = refund;
 
     const fresh = await tx.payment.findUnique({
       where: { id: paymentId },
@@ -1019,7 +1201,7 @@ export class PaymentsService {
     });
     this.assertRefundable(fresh);
 
-    await this.cancelReservationForRefund(tx, bookingId, serviceBookingId);
+    await this.cancelReservationForRefund(tx, refund);
 
     if (fresh.status === PaymentStatus.PENDING) {
       return tx.payment.update({
@@ -1043,15 +1225,23 @@ export class PaymentsService {
 
   private async cancelReservationForRefund(
     tx: Prisma.TransactionClient,
-    bookingId: string | null,
-    serviceBookingId: string | null,
+    { bookingId, serviceBookingId, stayId }: ReservationPaymentAction,
   ) {
     const cancellation = {
       cancelledAt: new Date(),
       cancellationReason: 'Reserva cancelada por reembolso do pagamento.',
     };
 
-    if (bookingId) {
+    if (stayId) {
+      await tx.stay.update({
+        where: { id: stayId },
+        data: {
+          status: BookingStatus.CANCELLED,
+          expiresAt: null,
+          ...cancellation,
+        },
+      });
+    } else if (bookingId) {
       await tx.booking.update({
         where: { id: bookingId },
         data: { status: BookingStatus.CANCELLED, ...cancellation },
@@ -1105,8 +1295,28 @@ export class PaymentsService {
     }
 
     const result = await this.initiate(userId, bookingId, { method: 'MPESA' });
-    const paymentId = result.data.id;
 
+    return this.confirmMock(userId, result.data.id);
+  }
+
+  /** O mesmo que `initiateMock`, para uma estadia. Só fora de produção. */
+  async initiateMockForStay(userId: string, stayId: string) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ForbiddenException(
+        'Pagamentos simulados não estão disponíveis neste ambiente.',
+      );
+    }
+
+    const result = await this.initiateForStay(
+      userId,
+      stayId,
+      PaymentMethod.MPESA,
+    );
+
+    return this.confirmMock(userId, result.data.id);
+  }
+
+  private async confirmMock(userId: string, paymentId: string) {
     // O mesmo caminho do dinheiro real: ledger, auditoria e reserva sem prazo.
     await this.collections.confirmSimulated(userId, paymentId);
 

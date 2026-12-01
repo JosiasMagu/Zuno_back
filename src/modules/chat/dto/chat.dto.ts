@@ -36,6 +36,14 @@ export class StartConversationDto {
 
   @ApiPropertyOptional({
     description:
+      'ID do imóvel. Indica exactamente um de equipmentId, serviceId ou propertyId.',
+  })
+  @IsOptional()
+  @IsUUID()
+  propertyId?: string;
+
+  @ApiPropertyOptional({
+    description:
       'Só para o dono do anúncio: o cliente com quem quer falar. Tem de ser alguém com uma reserva ou um pedido nesse anúncio. Sem este campo, quem pede fala com o dono do anúncio.',
   })
   @IsOptional()

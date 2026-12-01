@@ -313,6 +313,7 @@ describe('PaymentDeclarationsService', () => {
           confirmBy: IN_48_HOURS,
           bookingId: BOOKING_ID,
           serviceBookingId: null,
+          stayId: null,
           client: {
             id: CLIENT_ID,
             name: 'Cliente',

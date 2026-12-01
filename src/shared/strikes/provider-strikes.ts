@@ -2,6 +2,7 @@ import {
   AuditAction,
   EquipmentStatus,
   Prisma,
+  PropertyStatus,
   ServiceStatus,
 } from '@prisma/client';
 
@@ -22,7 +23,16 @@ export interface ProviderStrikeInput {
   bookingId?: string;
   /** A reserva de serviço que o provider cancelou. */
   serviceBookingId?: string;
+  /** A estadia que o dono do imóvel cancelou. */
+  stayId?: string;
   reason: string;
+}
+
+/** A reserva que deu origem ao strike, como fica na auditoria. */
+function reservationOf(strike: ProviderStrikeInput): Record<string, string> {
+  if (strike.bookingId) return { bookingId: strike.bookingId };
+  if (strike.stayId) return { stayId: strike.stayId };
+  return { serviceBookingId: strike.serviceBookingId ?? '' };
 }
 
 /**
@@ -31,8 +41,8 @@ export interface ProviderStrikeInput {
  * transacção: não fica um sem a outra.
  *
  * Ao atingir o limite dentro da janela, os anúncios do provider ficam
- * suspensos: os equipamentos e os serviços activos passam a estar em pausa e
- * só voltam quando a suspensão acabar e ele os reabrir.
+ * suspensos: os equipamentos, os serviços e os imóveis activos passam a estar
+ * em pausa e só voltam quando a suspensão acabar e ele os reabrir.
  *
  * Devolve até quando dura a suspensão, ou null se o limite não foi atingido.
  */
@@ -41,15 +51,14 @@ export async function issueProviderStrike(
   audit: AuditService,
   strike: ProviderStrikeInput,
 ): Promise<Date | null> {
-  const reservation = strike.bookingId
-    ? { bookingId: strike.bookingId }
-    : { serviceBookingId: strike.serviceBookingId };
+  const reservation = reservationOf(strike);
 
   await tx.providerStrike.create({
     data: {
       userId: strike.providerId,
       bookingId: strike.bookingId ?? null,
       serviceBookingId: strike.serviceBookingId ?? null,
+      stayId: strike.stayId ?? null,
       reason: strike.reason,
     },
   });
@@ -89,6 +98,10 @@ export async function issueProviderStrike(
   await tx.service.updateMany({
     where: { providerId: strike.providerId, status: ServiceStatus.ACTIVE },
     data: { isActive: false },
+  });
+  await tx.property.updateMany({
+    where: { ownerId: strike.providerId, status: PropertyStatus.ACTIVE },
+    data: { status: PropertyStatus.PAUSED },
   });
   await audit.record(
     {

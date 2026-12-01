@@ -55,6 +55,9 @@ model User {
   providerServiceBookings ServiceBooking[]   @relation("ProviderServiceBookings")
   receivedPayouts         Payout[]           @relation("PayoutRecipient")
   strikes                 ProviderStrike[]
+  properties              Property[]
+  clientStays             Stay[]             @relation("ClientStays")
+  ownerStays              Stay[]             @relation("OwnerStays")
 
   @@index([role])
   @@index([isActive])
@@ -236,6 +239,9 @@ model Payment {
   id                String        @id @default(uuid())
   bookingId         String?       @unique
   serviceBookingId  String?       @unique
+  /// Estadia curta num imóvel. Na estadia, o `rentalAmount` é o valor das
+  /// noites mais a limpeza: é o que vai ao dono, menos a taxa.
+  stayId            String?       @unique
   clientId          String
   ownerId           String
   rentalAmount      Decimal       @db.Decimal(12, 2)
@@ -277,6 +283,7 @@ model Payment {
 
   booking        Booking?        @relation(fields: [bookingId], references: [id])
   serviceBooking ServiceBooking? @relation(fields: [serviceBookingId], references: [id])
+  stay           Stay?           @relation(fields: [stayId], references: [id])
   client         User            @relation("ClientPayments", fields: [clientId], references: [id])
   owner          User            @relation("OwnerPayments", fields: [ownerId], references: [id])
   disputes       Dispute[]
@@ -435,6 +442,8 @@ model ProviderStrike {
   bookingId String?
   /// Preenchido quando o strike vem de uma reserva de serviço.
   serviceBookingId String?
+  /// Preenchido quando o strike vem de uma estadia num imóvel.
+  stayId    String?
   reason    String
   createdAt DateTime @default(now())
 
@@ -454,6 +463,7 @@ model Dispute {
   id               String        @id @default(uuid())
   bookingId        String?
   serviceBookingId String?
+  stayId           String?
   paymentId        String
   openedBy         String
   type             DisputeType   @default(PAYMENT)
@@ -481,6 +491,7 @@ model Dispute {
 
   booking        Booking?        @relation(fields: [bookingId], references: [id])
   serviceBooking ServiceBooking? @relation(fields: [serviceBookingId], references: [id])
+  stay           Stay?           @relation(fields: [stayId], references: [id])
   payment        Payment         @relation(fields: [paymentId], references: [id])
   opener         User            @relation("OpenedDisputes", fields: [openedBy], references: [id])
 
@@ -489,6 +500,7 @@ model Dispute {
   @@index([openedBy])
   @@index([serviceBookingId])
   @@index([bookingId])
+  @@index([stayId])
   @@index([paymentId])
   // Uma disputa aberta de cada vez por pagamento. Criado na migração
   // disputes_due_process. Declarado aqui para um migrate dev não o apagar.
@@ -503,6 +515,7 @@ model Review {
   id               String           @id @default(uuid())
   bookingId        String?
   serviceBookingId String?
+  stayId           String?
   authorId         String
   targetId         String
   authorRole       ReviewAuthorRole
@@ -513,12 +526,15 @@ model Review {
 
   booking        Booking?        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   serviceBooking ServiceBooking? @relation(fields: [serviceBookingId], references: [id], onDelete: Cascade)
+  stay           Stay?           @relation(fields: [stayId], references: [id], onDelete: Cascade)
   author         User            @relation("AuthoredReviews", fields: [authorId], references: [id])
 
   @@unique([bookingId, authorId], where: raw("(\"bookingId\" IS NOT NULL)"))
   @@unique([serviceBookingId, authorId], where: raw("(\"serviceBookingId\" IS NOT NULL)"))
+  @@unique([stayId, authorId], where: raw("(\"stayId\" IS NOT NULL)"))
   @@index([bookingId])
   @@index([serviceBookingId])
+  @@index([stayId])
   @@index([authorId])
   @@index([targetId])
 }
@@ -533,6 +549,7 @@ model Conversation {
   ownerId       String
   equipmentId   String?
   serviceId     String?
+  propertyId    String?
   lastMessage   String?
   lastMessageAt DateTime?
   createdAt     DateTime  @default(now())
@@ -542,14 +559,17 @@ model Conversation {
   owner     User       @relation("OwnerConversations", fields: [ownerId], references: [id])
   equipment Equipment? @relation(fields: [equipmentId], references: [id])
   service   Service?   @relation(fields: [serviceId], references: [id])
+  property  Property?  @relation(fields: [propertyId], references: [id])
   messages  Message[]
 
   @@unique([clientId, ownerId, equipmentId], where: raw("(\"equipmentId\" IS NOT NULL)"))
   @@unique([clientId, ownerId, serviceId], where: raw("(\"serviceId\" IS NOT NULL)"))
+  @@unique([clientId, ownerId, propertyId], where: raw("(\"propertyId\" IS NOT NULL)"))
   @@index([clientId])
   @@index([ownerId])
   @@index([equipmentId])
   @@index([serviceId])
+  @@index([propertyId])
   @@index([clientId, createdAt])
 }
 
@@ -713,6 +733,131 @@ model ServiceBooking {
   @@index([serviceId])
   @@index([status])
   @@index([expiresAt])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// IMÓVEIS (CASAS) E ESTADIAS CURTAS — docs/IMOVEIS.md
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Property {
+  id                String             @id @default(uuid())
+  ownerId           String
+  title             String
+  description       String
+  type              PropertyType
+  rentalMode        PropertyRentalMode
+  bedrooms          Int
+  bathrooms         Int
+  areaM2            Int?
+  furnished         Boolean            @default(false)
+  maxGuests         Int?
+  amenities         PropertyAmenity[]  @default([])
+  city              String
+  neighbourhood     String
+  /// Privado: só o dono, o admin e quem tem estadia confirmada a vêem.
+  address           String
+  latitude          Decimal?           @db.Decimal(10, 7)
+  longitude         Decimal?           @db.Decimal(10, 7)
+  pricePerNight     Decimal?           @db.Decimal(12, 2)
+  cleaningFee       Decimal?           @db.Decimal(12, 2)
+  stayDeposit       Decimal            @default(0) @db.Decimal(12, 2)
+  minNights         Int                @default(1)
+  /// Horas de Moçambique, no formato HH:mm.
+  checkInTime       String             @default("14:00")
+  checkOutTime      String             @default("11:00")
+  monthlyRent       Decimal?           @db.Decimal(12, 2)
+  depositMonths     Int                @default(1)
+  advanceMonths     Int?
+  minLeaseMonths    Int                @default(6)
+  utilitiesIncluded Boolean            @default(false)
+  availableFrom     DateTime?
+  status            PropertyStatus     @default(PENDING_REVIEW)
+  /// O estado a que o imóvel volta quando sai da revisão, se o dono o tinha
+  /// pausado ou arrendado antes de uma edição o mandar rever.
+  statusBeforeReview PropertyStatus?
+  rejectionReason   String?
+  rejectedAt        DateTime?
+  totalRating       Decimal?           @db.Decimal(3, 2)
+  totalReviews      Int                @default(0)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  owner         User            @relation(fields: [ownerId], references: [id])
+  photos        PropertyPhoto[]
+  stays         Stay[]
+  conversations Conversation[]
+
+  @@index([ownerId])
+  @@index([status, createdAt])
+  @@index([status, rentalMode])
+  @@index([status, pricePerNight])
+  @@index([status, monthlyRent])
+  @@index([city])
+}
+
+model PropertyPhoto {
+  id         String   @id @default(uuid())
+  propertyId String
+  url        String
+  publicId   String?
+  isPrimary  Boolean  @default(false)
+  order      Int
+  createdAt  DateTime @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+}
+
+/// Estadia curta num imóvel, paga pelo escrow como o aluguer de equipamento.
+model Stay {
+  id                  String        @id @default(uuid())
+  propertyId          String
+  clientId            String
+  ownerId             String
+  /// Dias de entrada e de saída, à meia-noite de Moçambique.
+  checkIn             DateTime
+  checkOut            DateTime
+  /// Os mesmos dias com as horas de entrada e saída do imóvel no momento do
+  /// pedido. É daqui que contam os prazos.
+  checkInAt           DateTime
+  checkOutAt          DateTime
+  nights              Int
+  guests              Int
+  /// Só as noites.
+  rentalAmount        Decimal       @db.Decimal(12, 2)
+  cleaningFee         Decimal       @db.Decimal(12, 2)
+  depositAmount       Decimal       @db.Decimal(12, 2)
+  platformFee         Decimal       @db.Decimal(12, 2)
+  totalAmount         Decimal       @db.Decimal(12, 2)
+  status              BookingStatus @default(PENDING)
+  clientNote          String?
+  /// Até quando o dono responde (PENDING) ou o cliente paga (CONFIRMED).
+  /// Passa a null quando o pagamento entra no escrow.
+  expiresAt           DateTime?
+  confirmedAt         DateTime?
+  checkInConfirmedAt  DateTime?
+  checkOutConfirmedAt DateTime?
+  /// Quando as duas partes foram lembradas da entrada, na véspera. Sai uma vez.
+  checkInReminderAt   DateTime?
+  cancelledAt         DateTime?
+  cancellationReason  String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  property Property  @relation(fields: [propertyId], references: [id])
+  client   User      @relation("ClientStays", fields: [clientId], references: [id])
+  owner    User      @relation("OwnerStays", fields: [ownerId], references: [id])
+  payment  Payment?
+  disputes Dispute[]
+  reviews  Review[]
+
+  @@index([propertyId, status])
+  @@index([clientId])
+  @@index([ownerId])
+  @@index([status])
+  @@index([expiresAt])
+  @@index([checkIn, checkOut])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1015,6 +1160,55 @@ enum AuditAction {
   BOOKING_EXPIRED
   DISPUTE_WITHDRAWN
   DISPUTE_RESPONSE_WINDOW_CLOSED
+  PROPERTY_APPROVED
+  PROPERTY_REJECTED
+  PROPERTY_REMOVED
+  PROPERTY_AVAILABILITY_TOGGLED
+  PROPERTY_SENT_TO_REVIEW
+  STAY_CREATED
+  STAY_CONFIRMED
+  STAY_DECLINED
+  STAY_CANCELLED
+  STAY_EXPIRED
+  STAY_CHECKOUT_CONFIRMED
+}
+
+enum PropertyType {
+  HOUSE
+  APARTMENT
+  ROOM
+  ANNEX
+}
+
+enum PropertyRentalMode {
+  SHORT_STAY
+  LONG_TERM
+  BOTH
+}
+
+enum PropertyAmenity {
+  WATER_TANK
+  GENERATOR
+  PARKING
+  WIFI
+  AIR_CONDITIONING
+  SECURITY
+  POOL
+  GARDEN
+  KITCHEN
+  TV
+  WASHING_MACHINE
+}
+
+/// RENTED: o inquilino de um arrendamento recebeu as chaves (fase 2). O dono
+/// volta a pôr o imóvel disponível quando a casa ficar livre.
+enum PropertyStatus {
+  PENDING_REVIEW
+  ACTIVE
+  PAUSED
+  RENTED
+  REJECTED
+  DELETED
 }
 
 enum VerificationStatus {

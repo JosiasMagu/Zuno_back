@@ -66,6 +66,7 @@ const PAYMENT_SELECT = {
   heldAt: true,
   booking: { select: { status: true } },
   serviceBooking: { select: { status: true } },
+  stay: { select: { status: true } },
 } satisfies Prisma.PaymentSelect;
 
 type PaymentRow = Prisma.PaymentGetPayload<{ select: typeof PAYMENT_SELECT }>;
@@ -295,6 +296,7 @@ export class ReconciliationService {
       everHeld: payment.heldAt !== null,
       bookingStatus: payment.booking?.status ?? null,
       serviceBookingStatus: payment.serviceBooking?.status ?? null,
+      stayStatus: payment.stay?.status ?? null,
       ledger: {
         inflow: 0,
         outflowToClient: 0,

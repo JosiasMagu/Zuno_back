@@ -1,7 +1,10 @@
+import { businessDateKey } from '../../stays/stay-rules';
+
 type DisputeEntity = {
   id: string;
   bookingId: string | null;
   serviceBookingId?: string | null;
+  stayId?: string | null;
   paymentId: string;
   openedBy: string;
   type?: string;
@@ -35,6 +38,14 @@ type DisputeEntity = {
     clientId?: string;
     providerId?: string;
   } | null;
+  stay?: {
+    id: string;
+    status: string;
+    checkIn: Date;
+    checkOut: Date;
+    clientId?: string;
+    ownerId?: string;
+  } | null;
   payment: {
     id: string;
     status: string;
@@ -60,9 +71,15 @@ function toNumber(value: unknown): number | null {
 /** Quem tem de responder: a parte da reserva que não abriu a disputa. */
 function respondentIdOf(dispute: DisputeEntity): string | null {
   const clientId =
-    dispute.booking?.clientId ?? dispute.serviceBooking?.clientId ?? null;
+    dispute.booking?.clientId ??
+    dispute.serviceBooking?.clientId ??
+    dispute.stay?.clientId ??
+    null;
   const providerId =
-    dispute.booking?.ownerId ?? dispute.serviceBooking?.providerId ?? null;
+    dispute.booking?.ownerId ??
+    dispute.serviceBooking?.providerId ??
+    dispute.stay?.ownerId ??
+    null;
 
   return dispute.openedBy === clientId ? providerId : clientId;
 }
@@ -77,6 +94,7 @@ export class DisputePresenter {
       id: dispute.id,
       bookingId: dispute.bookingId,
       serviceBookingId: dispute.serviceBookingId ?? null,
+      stayId: dispute.stayId ?? null,
       paymentId: dispute.paymentId,
       openedBy: dispute.openedBy,
       respondentId: respondentIdOf(dispute),
@@ -115,6 +133,16 @@ export class DisputePresenter {
             scheduledFor: dispute.serviceBooking.scheduledFor,
             clientId: dispute.serviceBooking.clientId,
             providerId: dispute.serviceBooking.providerId,
+          }
+        : null,
+      stay: dispute.stay
+        ? {
+            id: dispute.stay.id,
+            status: dispute.stay.status,
+            checkIn: businessDateKey(dispute.stay.checkIn),
+            checkOut: businessDateKey(dispute.stay.checkOut),
+            clientId: dispute.stay.clientId,
+            ownerId: dispute.stay.ownerId,
           }
         : null,
       payment: {

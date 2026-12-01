@@ -2,6 +2,7 @@ type ReviewEntity = {
   id: string;
   bookingId: string | null;
   serviceBookingId: string | null;
+  stayId?: string | null;
   authorId: string;
   targetId: string;
   authorRole: string;
@@ -21,6 +22,7 @@ export class ReviewPresenter {
       id: review.id,
       bookingId: review.bookingId,
       serviceBookingId: review.serviceBookingId,
+      stayId: review.stayId ?? null,
       authorRole: review.authorRole,
       rating: review.rating,
       comment: review.comment ?? null,

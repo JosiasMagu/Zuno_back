@@ -35,6 +35,8 @@ export interface PaymentSnapshot {
   everHeld: boolean;
   bookingStatus: BookingStatus | null;
   serviceBookingStatus: ServiceBookingStatus | null;
+  /** Uma estadia segue os mesmos estados de um aluguer. */
+  stayStatus?: BookingStatus | null;
   ledger: {
     inflow: number;
     outflowToClient: number;
@@ -174,7 +176,18 @@ function checkPayouts(
 function checkReservation(
   payment: PaymentSnapshot,
 ): [ReconciliationCheck, string][] {
-  const { bookingStatus, serviceBookingStatus, status } = payment;
+  const { bookingStatus, serviceBookingStatus, stayStatus, status } = payment;
+
+  if (stayStatus) {
+    return BOOKING_STATES[status].includes(stayStatus)
+      ? []
+      : [
+          [
+            ReconciliationCheck.RESERVATION_STATE_MISMATCH,
+            `A estadia está ${stayStatus} com o pagamento ${status}.`,
+          ],
+        ];
+  }
 
   if (bookingStatus) {
     return BOOKING_STATES[status].includes(bookingStatus)

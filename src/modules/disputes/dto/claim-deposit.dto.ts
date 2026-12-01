@@ -5,17 +5,31 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   MinLength,
 } from 'class-validator';
 
 import { IsEvidenceUrls } from './evidence-urls';
 
+/** Indica exactamente um de `bookingId` (equipamento) ou `stayId` (estadia). */
 export class ClaimDepositDto {
-  @ApiProperty({ description: 'ID da reserva de equipamento (ACTIVE).' })
+  @ApiPropertyOptional({
+    description:
+      'ID da reserva de equipamento (ACTIVE). Obrigatório se não fornecer stayId.',
+  })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'O bookingId é obrigatório.' })
-  bookingId!: string;
+  @IsNotEmpty()
+  bookingId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'ID da estadia (ACTIVE), para reclamar a caução por dano na casa. Obrigatório se não fornecer bookingId.',
+  })
+  @IsOptional()
+  @IsUUID()
+  stayId?: string;
 
   @ApiPropertyOptional({
     enum: DisputeReason,
