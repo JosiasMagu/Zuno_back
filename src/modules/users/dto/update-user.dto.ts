@@ -10,6 +10,7 @@ import {
 } from 'class-validator';
 
 import { IsProjectMediaUrl } from '../../../shared/cloudinary/project-media-url';
+import { IsUsernameFormat } from '../../auth/dto/account-fields';
 
 export class UpdateUserDto {
   @ApiPropertyOptional({
@@ -24,6 +25,15 @@ export class UpdateUserDto {
   @MinLength(2)
   @MaxLength(120)
   name?: string;
+
+  @ApiPropertyOptional({
+    example: 'daniel.andrade',
+    description:
+      'Novo nome de utilizador: 3 a 20 caracteres (a–z, 0–9, "." e "_"), a começar por uma letra. Reservado: 400. Já tomado: 409 com sugestões em details.suggestions. Reenviar o actual não é erro.',
+  })
+  @IsOptional()
+  @IsUsernameFormat()
+  username?: string;
 
   @ApiPropertyOptional({
     example: 'daniel@example.com',

@@ -59,6 +59,7 @@ export async function loginAsOutsider(
     data: {
       phone,
       name: 'Outsider E2E',
+      username: 'outsider.e2e',
       passwordHash: await hashTestPassword(),
       role,
       isVerified: true,

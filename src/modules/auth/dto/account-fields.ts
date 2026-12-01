@@ -5,6 +5,7 @@ import {
   Matches,
   MinLength,
   Validate,
+  ValidationArguments,
   ValidatorConstraint,
   ValidatorConstraintInterface,
 } from 'class-validator';
@@ -15,6 +16,11 @@ import {
 } from '../../../shared/phone/mz-phone';
 import { PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH } from '../auth.policy';
 import { COMMON_PASSWORDS } from '../common-passwords';
+import {
+  normalizeUsername,
+  usernameProblem,
+  usernameProblemMessage,
+} from '../username';
 
 /**
  * Passa um telemóvel moçambicano para E.164. O que não for um telemóvel
@@ -82,5 +88,60 @@ export function IsNewPassword() {
     }),
     Validate(FitsInBcrypt),
     Validate(NotCommonPassword),
+  );
+}
+
+@ValidatorConstraint({ name: 'username' })
+class ValidUsername implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    return typeof value === 'string' && usernameProblem(value) === null;
+  }
+
+  defaultMessage(args?: ValidationArguments): string {
+    const value: unknown = args?.value;
+    const problem =
+      typeof value === 'string' ? usernameProblem(value) : 'INVALID';
+    return usernameProblemMessage(problem ?? 'INVALID');
+  }
+}
+
+@ValidatorConstraint({ name: 'usernameFormat' })
+class UsernameFormat implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    return typeof value === 'string' && usernameProblem(value) !== 'INVALID';
+  }
+
+  defaultMessage(): string {
+    return usernameProblemMessage('INVALID');
+  }
+}
+
+/** Normaliza um nome de utilizador; o que não for texto segue como veio, para o validador recusar. */
+export function toNormalizedUsername(value: unknown): unknown {
+  return typeof value === 'string' ? normalizeUsername(value) : value;
+}
+
+/**
+ * Nome de utilizador a escolher no registo. Chega ao serviço já
+ * normalizado: sem espaços nas pontas, sem "@" e em minúsculas.
+ */
+export function IsUsername() {
+  return applyDecorators(
+    Transform(({ value }: { value: unknown }) => toNormalizedUsername(value)),
+    IsString(),
+    Validate(ValidUsername),
+  );
+}
+
+/**
+ * Nome de utilizador num perfil: aqui só se valida o formato. Se o nome é
+ * reservado vê-o o serviço, e só quando muda: uma conta antiga pode ter um
+ * (o backfill só reservou a lista exacta) e reenviá-lo sem mudar não é erro.
+ */
+export function IsUsernameFormat() {
+  return applyDecorators(
+    Transform(({ value }: { value: unknown }) => toNormalizedUsername(value)),
+    IsString(),
+    Validate(UsernameFormat),
   );
 }

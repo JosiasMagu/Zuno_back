@@ -16,6 +16,8 @@ model User {
   phone                 String    @unique
   email                 String?   @unique
   name                  String
+  /// Nome de utilizador para entrar: único, em minúsculas, sem "@".
+  username              String    @unique
   passwordHash          String
   role                  UserRole  @default(CLIENT)
   isVerified            Boolean   @default(false)

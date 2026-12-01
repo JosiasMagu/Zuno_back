@@ -69,6 +69,7 @@ describe('Payout dispatch E2E', () => {
         phone: '+258840000903',
         email: 'admin2-e2e@zuno.co.mz',
         name: 'Segundo Admin E2E',
+        username: 'admin2.e2e',
         passwordHash: await hashTestPassword(),
         role: 'ADMIN',
         isVerified: true,

@@ -25,6 +25,7 @@ import { LoginThrottleService } from './login-throttle.service';
 import { PasswordConfirmationService } from './password-confirmation.service';
 import { PasswordHasher } from './password-hasher.service';
 import { SessionOrigin, SessionsService } from './sessions.service';
+import { isUsernameUniqueViolation, UsernameService } from './username.service';
 import { invalidCodeError, VerificationService } from './verification.service';
 
 @Injectable()
@@ -38,6 +39,7 @@ export class AuthService {
     private readonly verification: VerificationService,
     private readonly passwordConfirmation: PasswordConfirmationService,
     private readonly audit: AuthAuditService,
+    private readonly usernames: UsernameService,
   ) {}
 
   async requestPhoneVerification(dto: RequestPhoneVerificationDto) {
@@ -206,14 +208,30 @@ export class AuthService {
       }
     }
 
-    const createdUser = await this.prisma.user.create({
-      data: {
-        name,
-        phone,
-        email,
-        passwordHash: await this.passwords.hash(dto.password),
-      },
-    });
+    // As apps antigas não mandam nome de utilizador: gera-se um a partir do nome.
+    const username = dto.username ?? (await this.usernames.generateFor(name));
+    if (dto.username && (await this.usernames.isTaken(username))) {
+      throw await this.usernames.takenError(username, name);
+    }
+
+    let createdUser;
+    try {
+      createdUser = await this.prisma.user.create({
+        data: {
+          name,
+          username,
+          phone,
+          email,
+          passwordHash: await this.passwords.hash(dto.password),
+        },
+      });
+    } catch (error) {
+      // Outro registo ficou com o mesmo nome entre a verificação e a escrita.
+      if (isUsernameUniqueViolation(error)) {
+        throw await this.usernames.takenError(username, name);
+      }
+      throw error;
+    }
 
     const { tokens } = await this.startSession(createdUser.id, origin);
 
@@ -225,13 +243,7 @@ export class AuthService {
   }
 
   async login(dto: LoginDto, origin: SessionOrigin = {}) {
-    const { phone } = dto;
-
-    await this.loginThrottle.assertNotLocked(phone);
-
-    const user = await this.prisma.user.findUnique({
-      where: { phone },
-    });
+    const { user, throttleKey } = await this.findLoginAccount(dto);
 
     // A password é comparada exista ou não a conta, e a resposta é a mesma
     // nos dois casos: quem tenta não fica a saber que números têm conta.
@@ -241,7 +253,7 @@ export class AuthService {
     );
 
     if (!user || !passwordMatches) {
-      await this.loginThrottle.recordFailure(phone);
+      await this.loginThrottle.recordFailure(throttleKey);
 
       if (user) {
         await this.audit.loginFailed(user.id, 'WRONG_PASSWORD', origin);
@@ -259,7 +271,7 @@ export class AuthService {
       throw ApiErrors.forbidden(ErrorCode.FORBIDDEN, 'Conta desativada.');
     }
 
-    await this.loginThrottle.clear(phone);
+    await this.loginThrottle.clear(throttleKey);
     await this.upgradePasswordHash(user.id, dto.password, user.passwordHash);
 
     const { sessionId, tokens } = await this.startSession(user.id, origin);
@@ -307,6 +319,36 @@ export class AuthService {
     }
 
     return this.toSafeUser(user);
+  }
+
+  /**
+   * A conta de um login, pelo telemóvel ou pelo nome de utilizador, e a chave
+   * com que se contam as tentativas falhadas; recusa com 429 se essa chave
+   * estiver bloqueada. Uma conta encontrada pelo nome conta pelo telefone
+   * dela, para que trocar de um para o outro não dê mais tentativas; um nome
+   * sem conta conta à parte, como um número sem conta. Pelo telefone, o
+   * bloqueio vê-se antes de ler a conta.
+   */
+  private async findLoginAccount(dto: LoginDto) {
+    if ((dto.phone === undefined) === (dto.username === undefined)) {
+      throw new BadRequestException(
+        'Indica o telemóvel ou o nome de utilizador, só um dos dois.',
+      );
+    }
+
+    if (dto.username !== undefined) {
+      const user = await this.prisma.user.findUnique({
+        where: { username: dto.username },
+      });
+      const throttleKey = user?.phone ?? `@${dto.username}`;
+      await this.loginThrottle.assertNotLocked(throttleKey);
+      return { user, throttleKey };
+    }
+
+    const phone = dto.phone!;
+    await this.loginThrottle.assertNotLocked(phone);
+    const user = await this.prisma.user.findUnique({ where: { phone } });
+    return { user, throttleKey: phone };
   }
 
   /** Usar o próprio telefone como password é das primeiras coisas que se tentam. */
@@ -368,6 +410,7 @@ export class AuthService {
   private toSafeUser(user: {
     id: string;
     name: string;
+    username: string;
     phone: string;
     email: string | null;
     role: UserRole;
@@ -382,6 +425,7 @@ export class AuthService {
     return {
       id: user.id,
       name: user.name,
+      username: user.username,
       phone: user.phone,
       email: user.email,
       role: user.role,

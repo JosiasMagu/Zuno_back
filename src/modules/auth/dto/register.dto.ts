@@ -2,7 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEmail, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 import { PASSWORD_MIN_LENGTH } from '../auth.policy';
-import { IsMzPhone, IsNewPassword } from './account-fields';
+import { IsMzPhone, IsNewPassword, IsUsername } from './account-fields';
 
 export class RegisterDto {
   @ApiProperty({
@@ -12,6 +12,16 @@ export class RegisterDto {
   @IsString()
   @IsNotEmpty()
   name!: string;
+
+  @ApiPropertyOptional({
+    example: 'daniel.anderone',
+    description:
+      'Nome de utilizador para entrar: 3 a 20 caracteres (a–z, 0–9, "." e "_"), a começar por uma letra. ' +
+      'Se faltar (apps antigas), gera-se um a partir do nome. Já tomado: 409 com sugestões em details.suggestions.',
+  })
+  @IsOptional()
+  @IsUsername()
+  username?: string;
 
   @ApiProperty({
     example: '841234567',

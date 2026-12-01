@@ -12,6 +12,14 @@ import { PrismaService } from '../../../shared/db/prisma.service';
 import { PushService } from '../../../shared/push/push.service';
 import { PasswordConfirmationService } from '../../auth/services/password-confirmation.service';
 import { SessionsService } from '../../auth/services/sessions.service';
+import {
+  isUsernameUniqueViolation,
+  UsernameService,
+} from '../../auth/services/username.service';
+import {
+  isReservedUsername,
+  usernameProblemMessage,
+} from '../../auth/username';
 import { ChangePayoutNumberDto } from '../dto/change-payout-number.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';
 import { UserPresenter } from '../presenters/user.presenter';
@@ -25,6 +33,7 @@ export class UsersService {
     private readonly passwordConfirmation: PasswordConfirmationService,
     private readonly push: PushService,
     private readonly cloudinary: CloudinaryService,
+    private readonly usernames: UsernameService,
   ) {}
 
   async getMe(userId: string) {
@@ -61,6 +70,7 @@ export class UsersService {
 
     const data: {
       name?: string;
+      username?: string;
       email?: string | null;
       bio?: string | null;
       avatarUrl?: string | null;
@@ -72,6 +82,20 @@ export class UsersService {
 
     if (dto.bio !== undefined) {
       data.bio = dto.bio.trim() || null;
+    }
+
+    if (dto.username !== undefined && dto.username !== existingUser.username) {
+      // O formato já o DTO viu; reservado só conta para um nome novo.
+      if (isReservedUsername(dto.username)) {
+        throw new BadRequestException(usernameProblemMessage('RESERVED'));
+      }
+      if (await this.usernames.isTaken(dto.username, userId)) {
+        throw await this.usernames.takenError(
+          dto.username,
+          data.name ?? existingUser.name,
+        );
+      }
+      data.username = dto.username;
     }
 
     if (dto.avatarUrl !== undefined) {
@@ -98,10 +122,22 @@ export class UsersService {
       }
     }
 
-    const updatedUser = await this.prisma.user.update({
-      where: { id: userId },
-      data,
-    });
+    let updatedUser;
+    try {
+      updatedUser = await this.prisma.user.update({
+        where: { id: userId },
+        data,
+      });
+    } catch (error) {
+      // Outra conta ficou com o mesmo nome entre a verificação e a escrita.
+      if (data.username && isUsernameUniqueViolation(error)) {
+        throw await this.usernames.takenError(
+          data.username,
+          data.name ?? existingUser.name,
+        );
+      }
+      throw error;
+    }
 
     // Quem tira a foto de perfil espera que ela deixe de existir.
     if (data.avatarUrl === null && existingUser.avatarUrl) {
@@ -181,6 +217,7 @@ export class UsersService {
       select: {
         id: true,
         name: true,
+        username: true,
         avatarUrl: true,
         bio: true,
         role: true,

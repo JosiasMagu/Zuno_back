@@ -173,6 +173,7 @@ describe('Registration and login E2E', () => {
         data: {
           phone: 'admin',
           name: 'Conta Antiga',
+          username: 'conta.antiga',
           passwordHash: await hashTestPassword(),
         },
       });

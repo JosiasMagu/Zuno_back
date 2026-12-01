@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
-import { UserRole } from '@prisma/client';
+import { Prisma, UserRole } from '@prisma/client';
 
 import { ApiException } from '../../../common/exceptions/api.exception';
 import { ErrorCode } from '../../../common/exceptions/error-codes';
@@ -16,6 +16,7 @@ import { LoginThrottleService } from './login-throttle.service';
 import { PasswordConfirmationService } from './password-confirmation.service';
 import { PasswordHasher } from './password-hasher.service';
 import { SessionsService } from './sessions.service';
+import { UsernameService } from './username.service';
 import { VerificationService } from './verification.service';
 
 const USER_ID = 'user-uuid-001';
@@ -32,6 +33,7 @@ const ROTATED_REFRESH_TOKEN = `${SESSION_ID}.rotated-secret`;
 const makeUser = (overrides: Record<string, unknown> = {}) => ({
   id: USER_ID,
   name: 'Daniel Zuno',
+  username: 'daniel.zuno',
   phone: PHONE,
   email: EMAIL,
   passwordHash: STORED_HASH,
@@ -102,6 +104,25 @@ const makeAudit = () => ({
   passwordReset: jest.fn().mockResolvedValue(undefined),
 });
 
+const SUGGESTIONS = ['daniel.zuno2', 'danielzuno'];
+
+const makeUsernames = () => ({
+  isTaken: jest.fn().mockResolvedValue(false),
+  generateFor: jest.fn().mockResolvedValue('daniel.zuno'),
+  takenError: jest
+    .fn()
+    .mockImplementation(() =>
+      Promise.resolve(
+        new ApiException(
+          ErrorCode.CONFLICT,
+          'Este nome de utilizador já existe.',
+          HttpStatus.CONFLICT,
+          { suggestions: SUGGESTIONS },
+        ),
+      ),
+    ),
+});
+
 const ORIGIN = { ipAddress: '197.218.0.1', userAgent: 'ZunoApp/1.0' };
 
 describe('AuthService', () => {
@@ -113,6 +134,7 @@ describe('AuthService', () => {
   let verification: ReturnType<typeof makeVerification>;
   let passwordConfirmation: ReturnType<typeof makePasswordConfirmation>;
   let audit: ReturnType<typeof makeAudit>;
+  let usernames: ReturnType<typeof makeUsernames>;
   let jwtService: { signAsync: jest.Mock };
 
   beforeEach(async () => {
@@ -123,6 +145,7 @@ describe('AuthService', () => {
     verification = makeVerification();
     passwordConfirmation = makePasswordConfirmation();
     audit = makeAudit();
+    usernames = makeUsernames();
     jwtService = { signAsync: jest.fn().mockResolvedValue(ACCESS_TOKEN) };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -139,6 +162,7 @@ describe('AuthService', () => {
           useValue: passwordConfirmation,
         },
         { provide: AuthAuditService, useValue: audit },
+        { provide: UsernameService, useValue: usernames },
       ],
     }).compile();
 
@@ -250,6 +274,70 @@ describe('AuthService', () => {
       expect(sessions.open).toHaveBeenCalledWith(USER_ID, origin);
     });
 
+    it('guarda o nome de utilizador escolhido', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.create.mockResolvedValue(makeUser());
+
+      const result = await service.register({ ...dto, username: 'daniel.z' });
+
+      expect(usernames.isTaken).toHaveBeenCalledWith('daniel.z');
+      expect(prisma.user.create.mock.calls[0][0].data.username).toBe(
+        'daniel.z',
+      );
+      expect(usernames.generateFor).not.toHaveBeenCalled();
+      expect(result.user.username).toBe('daniel.zuno');
+    });
+
+    it('gera um nome de utilizador a partir do nome quando a app não manda nenhum', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.create.mockResolvedValue(makeUser());
+
+      await service.register(dto);
+
+      expect(usernames.generateFor).toHaveBeenCalledWith('Daniel Zuno');
+      expect(prisma.user.create.mock.calls[0][0].data.username).toBe(
+        'daniel.zuno',
+      );
+    });
+
+    it('recusa com 409 e sugestões um nome de utilizador já tomado', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      usernames.isTaken.mockResolvedValue(true);
+
+      const error = (await service
+        .register({ ...dto, username: 'daniel' })
+        .catch((e: unknown) => e)) as ApiException;
+
+      expect(error.getStatus()).toBe(409);
+      expect(error.getResponse()).toMatchObject({
+        details: { suggestions: SUGGESTIONS },
+      });
+      expect(usernames.takenError).toHaveBeenCalledWith(
+        'daniel',
+        'Daniel Zuno',
+      );
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(sessions.open).not.toHaveBeenCalled();
+    });
+
+    it('responde 409 também quando outro registo fica com o nome entre a verificação e a escrita', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+          meta: { target: ['username'] },
+        }),
+      );
+
+      const error = (await service
+        .register({ ...dto, username: 'daniel' })
+        .catch((e: unknown) => e)) as ApiException;
+
+      expect(error.getStatus()).toBe(409);
+      expect(sessions.open).not.toHaveBeenCalled();
+    });
+
     it('o access token identifica o utilizador e a sessão', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
       prisma.user.create.mockResolvedValue(makeUser());
@@ -287,6 +375,46 @@ describe('AuthService', () => {
       expect(result.refreshToken).toBe(REFRESH_TOKEN);
       expect(result.user).not.toHaveProperty('passwordHash');
       expect(passwords.matches).toHaveBeenCalledWith(PASSWORD, STORED_HASH);
+    });
+
+    it('entra pelo nome de utilizador e conta as tentativas pelo telefone da conta', async () => {
+      prisma.user.findUnique.mockResolvedValue(makeUser());
+
+      const result = await service.login({
+        username: 'daniel.zuno',
+        password: PASSWORD,
+      });
+
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { username: 'daniel.zuno' },
+      });
+      expect(loginThrottle.assertNotLocked).toHaveBeenCalledWith(PHONE);
+      expect(loginThrottle.clear).toHaveBeenCalledWith(PHONE);
+      expect(result.user.username).toBe('daniel.zuno');
+    });
+
+    it('conta à parte as falhas de um nome de utilizador sem conta, com a mesma resposta', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      passwords.matches.mockResolvedValue(false);
+
+      const error = (await service
+        .login({ username: 'ninguem', password: PASSWORD })
+        .catch((e: unknown) => e)) as ApiException;
+
+      expect(error.getStatus()).toBe(401);
+      expect(error.message).toBe('Credenciais inválidas.');
+      expect(loginThrottle.recordFailure).toHaveBeenCalledWith('@ninguem');
+    });
+
+    it('recusa quando vêm o telefone e o nome de utilizador ao mesmo tempo', async () => {
+      await expect(
+        service.login({
+          phone: PHONE,
+          username: 'daniel.zuno',
+          password: PASSWORD,
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
     });
 
     it('abre uma sessão nova e apaga as falhas anteriores do número', async () => {

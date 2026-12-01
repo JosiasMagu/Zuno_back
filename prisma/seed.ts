@@ -90,6 +90,7 @@ const SEED_USERS = [
     phone: '+258840000000',
     email: 'admin@zuno.co.mz',
     name: 'Administrador Zuno',
+    username: 'admin.zuno',
     role: UserRole.ADMIN,
     isVerified: true,
   },
@@ -97,6 +98,7 @@ const SEED_USERS = [
     phone: '+258840000001',
     email: 'provider1@zuno.co.mz',
     name: 'João Macamo',
+    username: 'joao.macamo',
     role: UserRole.PROVIDER,
     isVerified: true,
     bio: 'Aluguer de equipamentos de construção em Maputo. Mais de 8 anos no mercado.',
@@ -105,6 +107,7 @@ const SEED_USERS = [
     phone: '+258840000002',
     email: 'provider2@zuno.co.mz',
     name: 'Maria Tembe',
+    username: 'maria.tembe',
     role: UserRole.PROVIDER,
     isVerified: true,
     bio: 'Tractores e maquinaria agrícola para zonas rurais. Entrega incluída.',
@@ -113,6 +116,7 @@ const SEED_USERS = [
     phone: '+258840000003',
     email: 'client1@zuno.co.mz',
     name: 'Carlos Sitoe',
+    username: 'carlos.sitoe',
     role: UserRole.CLIENT,
     isVerified: true,
   },
@@ -120,6 +124,7 @@ const SEED_USERS = [
     phone: '+258840000004',
     email: 'client2@zuno.co.mz',
     name: 'Ana Mondlane',
+    username: 'ana.mondlane',
     role: UserRole.CLIENT,
     isVerified: false,
   },
@@ -135,6 +140,7 @@ async function seedUsers(passwordHash: string) {
         phone: u.phone,
         email: u.email,
         name: u.name,
+        username: u.username,
         passwordHash,
         role: u.role,
         isVerified: u.isVerified,
@@ -144,6 +150,7 @@ async function seedUsers(passwordHash: string) {
       update: {
         email: u.email,
         name: u.name,
+        username: u.username,
         role: u.role,
         isVerified: u.isVerified,
       },
@@ -343,7 +350,9 @@ async function printSummary() {
   console.log('  provider 1:   +258840000001  (provider1@zuno.co.mz)');
   console.log('  provider 2:   +258840000002  (provider2@zuno.co.mz)');
   console.log('  client 1:     +258840000003  (client1@zuno.co.mz)');
-  console.log('  client 2:     +258840000004  (client2@zuno.co.mz, nao verificado)');
+  console.log(
+    '  client 2:     +258840000004  (client2@zuno.co.mz, nao verificado)',
+  );
   console.log('');
 }
 

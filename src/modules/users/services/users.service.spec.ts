@@ -1,10 +1,14 @@
 import {
   BadRequestException,
+  HttpStatus,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { UserRole } from '@prisma/client';
+
+import { ApiException } from '../../../common/exceptions/api.exception';
+import { ErrorCode } from '../../../common/exceptions/error-codes';
 
 import { AuditService } from '../../../shared/audit/audit.service';
 import { CloudinaryService } from '../../../shared/cloudinary/cloudinary.service';
@@ -12,6 +16,7 @@ import { PrismaService } from '../../../shared/db/prisma.service';
 import { PushService } from '../../../shared/push/push.service';
 import { PasswordConfirmationService } from '../../auth/services/password-confirmation.service';
 import { SessionsService } from '../../auth/services/sessions.service';
+import { UsernameService } from '../../auth/services/username.service';
 import { UsersService } from './users.service';
 
 const USER_ID = 'user-uuid-001';
@@ -74,6 +79,22 @@ const makePasswordConfirmation = () => ({
 
 const makePush = () => ({ send: jest.fn().mockResolvedValue(undefined) });
 
+const makeUsernames = () => ({
+  isTaken: jest.fn().mockResolvedValue(false),
+  takenError: jest
+    .fn()
+    .mockImplementation(() =>
+      Promise.resolve(
+        new ApiException(
+          ErrorCode.CONFLICT,
+          'Este nome de utilizador já existe.',
+          HttpStatus.CONFLICT,
+          { suggestions: ['daniel.z2'] },
+        ),
+      ),
+    ),
+});
+
 const AVATAR_URL =
   'https://res.cloudinary.com/zuno/image/upload/v2/zuno/avatars/user-uuid-001.jpg';
 
@@ -90,6 +111,7 @@ describe('UsersService', () => {
   let passwordConfirmation: ReturnType<typeof makePasswordConfirmation>;
   let push: ReturnType<typeof makePush>;
   let cloudinary: ReturnType<typeof makeCloudinary>;
+  let usernames: ReturnType<typeof makeUsernames>;
 
   beforeEach(async () => {
     prisma = makePrisma();
@@ -98,6 +120,7 @@ describe('UsersService', () => {
     passwordConfirmation = makePasswordConfirmation();
     push = makePush();
     cloudinary = makeCloudinary();
+    usernames = makeUsernames();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -111,6 +134,7 @@ describe('UsersService', () => {
         },
         { provide: PushService, useValue: push },
         { provide: CloudinaryService, useValue: cloudinary },
+        { provide: UsernameService, useValue: usernames },
       ],
     }).compile();
 
@@ -253,6 +277,82 @@ describe('UsersService', () => {
   });
 
   describe('updateMe()', () => {
+    it('muda o nome de utilizador quando está livre', async () => {
+      prisma.user.findUnique.mockResolvedValue(
+        makeUser({ username: 'daniel' }),
+      );
+      prisma.user.update.mockResolvedValue(makeUser({ username: 'daniel.z' }));
+
+      const result = await service.updateMe(USER_ID, { username: 'daniel.z' });
+
+      expect(usernames.isTaken).toHaveBeenCalledWith('daniel.z', USER_ID);
+      expect(prisma.user.update.mock.calls[0][0].data.username).toBe(
+        'daniel.z',
+      );
+      expect(result.data.username).toBe('daniel.z');
+    });
+
+    it('recusa com 409 e sugestões um nome de utilizador de outra conta', async () => {
+      prisma.user.findUnique.mockResolvedValue(
+        makeUser({ username: 'daniel' }),
+      );
+      usernames.isTaken.mockResolvedValue(true);
+
+      const error = (await service
+        .updateMe(USER_ID, { username: 'maria' })
+        .catch((e: unknown) => e)) as ApiException;
+
+      expect(error.getStatus()).toBe(409);
+      expect(error.getResponse()).toMatchObject({
+        details: { suggestions: ['daniel.z2'] },
+      });
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('aceita reenviar um nome de utilizador antigo que hoje seria reservado', async () => {
+      prisma.user.findUnique.mockResolvedValue(
+        makeUser({ username: 'administrador.zuno' }),
+      );
+      prisma.user.update.mockResolvedValue(
+        makeUser({ username: 'administrador.zuno', name: 'Admin' }),
+      );
+
+      await service.updateMe(USER_ID, {
+        name: 'Admin',
+        username: 'administrador.zuno',
+      });
+
+      expect(usernames.isTaken).not.toHaveBeenCalled();
+      expect(prisma.user.update.mock.calls[0][0].data).not.toHaveProperty(
+        'username',
+      );
+    });
+
+    it('recusa mudar para um nome reservado', async () => {
+      prisma.user.findUnique.mockResolvedValue(
+        makeUser({ username: 'daniel' }),
+      );
+
+      await expect(
+        service.updateMe(USER_ID, { username: 'suporte.mz' }),
+      ).rejects.toThrow('Este nome está reservado.');
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('não verifica nada quando o nome de utilizador fica igual', async () => {
+      prisma.user.findUnique.mockResolvedValue(
+        makeUser({ username: 'daniel' }),
+      );
+      prisma.user.update.mockResolvedValue(makeUser({ username: 'daniel' }));
+
+      await service.updateMe(USER_ID, { username: 'daniel' });
+
+      expect(usernames.isTaken).not.toHaveBeenCalled();
+      expect(prisma.user.update.mock.calls[0][0].data).not.toHaveProperty(
+        'username',
+      );
+    });
+
     it('actualiza o nome com sucesso e devolve o perfil actualizado', async () => {
       const updated = makeUser({ name: 'Daniel Actualizado' });
       prisma.user.findUnique.mockResolvedValue(makeUser());

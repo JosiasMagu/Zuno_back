@@ -11,6 +11,7 @@ import { LoginThrottleService } from './services/login-throttle.service';
 import { PasswordConfirmationService } from './services/password-confirmation.service';
 import { PasswordHasher } from './services/password-hasher.service';
 import { SessionsService } from './services/sessions.service';
+import { UsernameService } from './services/username.service';
 import { VerificationService } from './services/verification.service';
 import { RolesGuard } from './guards/roles.guard';
 import { JwtStrategy } from './strategies/jwt.strategy';
@@ -47,6 +48,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     VerificationService,
     AuthAuditService,
     PasswordConfirmationService,
+    UsernameService,
     JwtStrategy,
     RolesGuard,
   ],
@@ -54,6 +56,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     AuthService,
     SessionsService,
     PasswordConfirmationService,
+    UsernameService,
     JwtModule,
     RolesGuard,
   ],

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
@@ -12,6 +12,8 @@ import { AuthService } from '../services/auth.service';
 import { RegisterDto } from '../dto/register.dto';
 import { LoginDto } from '../dto/login.dto';
 import { RefreshTokenDto } from '../dto/refresh-token.dto';
+import { UsernameAvailabilityQueryDto } from '../dto/username-availability.dto';
+import { UsernameService } from '../services/username.service';
 import {
   ChangePasswordDto,
   ConfirmPhoneVerificationDto,
@@ -28,7 +30,26 @@ import type { SessionOrigin } from '../services/sessions.service';
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly usernames: UsernameService,
+  ) {}
+
+  @Get('username-available')
+  @Throttle({ global: { ttl: 60_000, limit: 30 } })
+  @ApiOperation({
+    summary: 'Verificar se um nome de utilizador está livre',
+    description:
+      'Público. Quando não está livre (formato, reservado ou já tomado), diz porquê e sugere até 4 alternativas livres, ' +
+      'feitas a partir do que se escreveu e do `name`.',
+  })
+  @ApiResponse({ status: 200, description: 'Verificação concluída.' })
+  async usernameAvailable(@Query() query: UsernameAvailabilityQueryDto) {
+    return {
+      message: 'Verificação concluída.',
+      data: await this.usernames.check(query.username, query.name),
+    };
+  }
 
   @Post('register')
   @Throttle({ global: { ttl: 60_000, limit: 5 } })
@@ -39,6 +60,11 @@ export class AuthController {
     description: 'Utilizador registrado com sucesso.',
   })
   @ApiResponse({ status: 400, description: 'Dados inválidos.' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'Nome de utilizador já existe; alternativas em details.suggestions.',
+  })
   register(@Body() dto: RegisterDto, @RequestOrigin() origin: SessionOrigin) {
     return this.authService.register(dto, origin);
   }

@@ -6,6 +6,7 @@ function toNumber(value: unknown): number | null {
 type SafeUserEntity = {
   id: string;
   name: string;
+  username: string;
   phone: string;
   email: string | null;
   role: string;
@@ -25,6 +26,7 @@ type SafeUserEntity = {
 type PublicUserEntity = {
   id: string;
   name: string;
+  username?: string;
   avatarUrl: string | null;
   bio: string | null;
   role: string;
@@ -59,6 +61,7 @@ export class UserPresenter {
     return {
       id: user.id,
       name: user.name,
+      username: user.username,
       phone: user.phone,
       email: user.email,
       role: user.role,
@@ -77,6 +80,7 @@ export class UserPresenter {
     return {
       id: user.id,
       name: user.name,
+      username: user.username ?? null,
       avatarUrl: user.avatarUrl,
       bio: user.bio,
       role: user.role,
