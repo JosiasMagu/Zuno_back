@@ -98,6 +98,92 @@ describe('Verification codes E2E', () => {
     });
   }
 
+  describe('password recovery of a supplier', () => {
+    const supplierPhone = () => actors.seed.provider.phone;
+    const resetSupplier = (code: string, proof?: string) =>
+      post('password/reset', {
+        phone: supplierPhone(),
+        code,
+        newPassword: NEW_PASSWORD,
+        ...(proof === undefined ? {} : { proof }),
+      });
+    const readSupplier = () =>
+      prisma().user.findUniqueOrThrow({
+        where: { id: actors.provider.userId },
+      });
+
+    it('asks for the email of the account, without spending the code', async () => {
+      await forgotPassword(supplierPhone()).expect(201);
+
+      const missing = await resetSupplier(sent[0].code);
+
+      expect(missing.status).toBe(403);
+      expect(missing.body).toMatchObject({
+        errorCode: 'AUTH_RECOVERY_PROOF_REQUIRED',
+        details: { proof: 'EMAIL' },
+      });
+      await resetSupplier(sent[0].code, 'PROVIDER-E2E@zuno.co.mz').expect(201);
+    });
+
+    it('asks for the payout number when the account has another one', async () => {
+      await prisma().user.update({
+        where: { id: actors.provider.userId },
+        data: { payoutMsisdn: '+258850000009' },
+      });
+      await forgotPassword(supplierPhone()).expect(201);
+
+      const missing = await resetSupplier(sent[0].code);
+
+      expect(missing.body.details).toEqual({ proof: 'PAYOUT_NUMBER' });
+      await resetSupplier(sent[0].code, '85 000 0009').expect(201);
+      // Provou que o sabia: o número fica.
+      expect((await readSupplier()).payoutMsisdn).toBe('+258850000009');
+    });
+
+    it('counts a wrong answer as a wrong code', async () => {
+      await forgotPassword(supplierPhone()).expect(201);
+
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const wrong = await resetSupplier(sent[0].code, 'outro@email.com');
+        expect(errorOf(wrong).errorCode).toBe('AUTH_RECOVERY_PROOF_WRONG');
+      }
+
+      await resetSupplier(sent[0].code, 'provider-e2e@zuno.co.mz').expect(429);
+    });
+
+    it('holds the payouts and the payout number for two days', async () => {
+      await forgotPassword(supplierPhone()).expect(201);
+      await resetSupplier(sent[0].code, 'provider-e2e@zuno.co.mz').expect(201);
+
+      const { payoutsHeldUntil } = await readSupplier();
+      const hours = (payoutsHeldUntil!.getTime() - Date.now()) / 3_600_000;
+      expect(hours).toBeGreaterThan(47.9);
+      expect(hours).toBeLessThanOrEqual(48);
+
+      const session = await post('login', {
+        phone: supplierPhone(),
+        password: NEW_PASSWORD,
+      }).expect(201);
+      const change = await request(actors.httpServer)
+        .put('/api/v1/users/me/payout-number')
+        .set('Authorization', `Bearer ${session.body.accessToken}`)
+        .send({ payoutMsisdn: '+258850000009', currentPassword: NEW_PASSWORD });
+      expect(change.status).toBe(403);
+      expect(errorOf(change).errorCode).toBe('PAYOUTS_ON_HOLD');
+    });
+
+    it('still lets a client recover with the code alone', async () => {
+      await forgotPassword().expect(201);
+
+      await resetPassword(sent[0].code).expect(201);
+
+      const client = await prisma().user.findUniqueOrThrow({
+        where: { id: actors.client.userId },
+      });
+      expect(client.payoutsHeldUntil).toBeNull();
+    });
+  });
+
   describe('password recovery', () => {
     it('sends a six-digit code to the phone of the account', async () => {
       await forgotPassword().expect(201);

@@ -19,7 +19,7 @@ import { disconnectTestPrisma, getTestPrisma } from './helpers/db';
 import { expectMoneyReconciles } from './helpers/reconciliation';
 
 // Aluguer de 3 dias a 1500 MZN, com depósito de 5000 e taxa de 450.
-const TOTAL = 9950;
+const TOTAL = 9500;
 const PAYER = '+258841234567';
 const RECEIVER = { number: '+258840000999', name: 'ZUNO Pagamentos' };
 

@@ -10,6 +10,7 @@ import {
   PaymentStatus,
   Prisma,
   ServiceBookingStatus,
+  VisitStatus,
 } from '@prisma/client';
 
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto';
@@ -45,6 +46,15 @@ const DECLARED_PAYMENT_INCLUDE = {
       checkOut: true,
       status: true,
       expiresAt: true,
+    },
+  },
+  visit: {
+    select: {
+      id: true,
+      scheduledFor: true,
+      status: true,
+      expiresAt: true,
+      property: { select: { title: true } },
     },
   },
   client: { select: { id: true, name: true, avatarUrl: true, phone: true } },
@@ -161,9 +171,11 @@ export class PaymentDeclarationsService {
         bookingId: true,
         serviceBookingId: true,
         stayId: true,
+        visitId: true,
         booking: { select: { status: true } },
         serviceBooking: { select: { status: true } },
         stay: { select: { status: true } },
+        visit: { select: { status: true } },
       },
     });
 
@@ -177,7 +189,8 @@ export class PaymentDeclarationsService {
     const reservationAwaitsPayment =
       fresh.booking?.status === BookingStatus.CONFIRMED ||
       fresh.stay?.status === BookingStatus.CONFIRMED ||
-      fresh.serviceBooking?.status === ServiceBookingStatus.PENDING;
+      fresh.serviceBooking?.status === ServiceBookingStatus.PENDING ||
+      fresh.visit?.status === VisitStatus.AWAITING_PAYMENT;
 
     if (!reservationAwaitsPayment) {
       throw new BadRequestException(
@@ -211,6 +224,13 @@ export class PaymentDeclarationsService {
       if (fresh.stayId) {
         await tx.stay.update({
           where: { id: fresh.stayId },
+          data: { expiresAt: confirmBy },
+        });
+      }
+
+      if (fresh.visitId) {
+        await tx.propertyVisit.update({
+          where: { id: fresh.visitId },
           data: { expiresAt: confirmBy },
         });
       }

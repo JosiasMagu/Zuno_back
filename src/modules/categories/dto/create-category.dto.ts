@@ -2,13 +2,15 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CategoryKind } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
-  IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
   MaxLength,
   MinLength,
 } from 'class-validator';
+
+import { CATEGORY_KIND_MESSAGE, SINGLE_CATEGORY_KINDS } from './category-kinds';
 
 export class CreateCategoryDto {
   @ApiProperty({
@@ -44,10 +46,11 @@ export class CreateCategoryDto {
   parentId?: string;
 
   @ApiPropertyOptional({
-    enum: CategoryKind,
-    description: 'Tipo de items que esta categoria serve. Default: EQUIPMENT.',
+    enum: [CategoryKind.EQUIPMENT, CategoryKind.SERVICE],
+    description:
+      'Para equipamentos ou para serviços, nunca as duas: cada lado tem as suas categorias. Default: EQUIPMENT.',
   })
   @IsOptional()
-  @IsEnum(CategoryKind)
+  @IsIn(SINGLE_CATEGORY_KINDS, { message: CATEGORY_KIND_MESSAGE })
   kind?: CategoryKind;
 }

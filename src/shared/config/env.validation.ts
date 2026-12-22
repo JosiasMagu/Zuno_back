@@ -165,6 +165,12 @@ export class EnvironmentVariables {
   @Min(0)
   PAYOUT_AUTO_MAX_AMOUNT?: number;
 
+  // Com false, deixa de haver desconto na primeira reserva.
+  @Transform(emptyAsMissing)
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  WELCOME_OFFER_ENABLED?: string;
+
   // Com true, quem deu o dinheiro como entrado não aprova nem executa as
   // saídas desse pagamento.
   @Transform(emptyAsMissing)

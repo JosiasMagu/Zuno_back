@@ -24,10 +24,10 @@ import {
   STAY_TOTAL,
 } from './helpers/stay-flow';
 
-// 3 noites a 3500, limpeza 500, caução 2000, taxa 1100: o cliente paga 14100.
+// 3 noites a 3500, limpeza 500, caução 2000: o cliente paga 13000. Os 1100 da Zuno saem da parte do dono.
 // Na entrada o dono recebe noites + limpeza - taxa (9900) e a plataforma fica
 // com 2200, como no aluguer de equipamento; a caução continua retida.
-const CHECK_IN_OUTFLOWS = ['PLATFORM:2200', 'PROVIDER:9900'];
+const CHECK_IN_OUTFLOWS = ['PLATFORM:1100', 'PROVIDER:9900'];
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -73,10 +73,11 @@ describe('Stays E2E', () => {
       rentalAmount: 10500,
       cleaningFee: 500,
       depositAmount: 2000,
-      platformFee: 1100,
       totalAmount: STAY_TOTAL,
       available: true,
     });
+    // A comissão é entre a Zuno e o dono: o cliente não a vê.
+    expect(quote.body.data).not.toHaveProperty('platformFee');
 
     const stayId = await requestStay(actors, propertyId, { inDays: 5 });
     const pending = await readStay(stayId);
@@ -305,7 +306,7 @@ describe('Stays E2E', () => {
       expect(payment.depositStatus).toBe('RETURNED');
       // 30% de 10500 = 3150: 2835 ao dono, 315 de taxa; o resto volta.
       expect(await readOutflows(paymentId)).toEqual([
-        'CLIENT:10950',
+        'CLIENT:9850',
         'PLATFORM:315',
         'PROVIDER:2835',
       ]);

@@ -19,7 +19,7 @@ import { hashTestPassword, TEST_PASSWORD } from './helpers/seed-test-data';
 import { createHeldServiceBooking } from './helpers/service-flow';
 
 // Aluguer de 3 dias a 1500 MZN por dia, com 5000 de depósito.
-const TOTAL = 9950;
+const TOTAL = 9500;
 const REFERENCE = 'QGH7RT51XK';
 const REASON = 'A referência era do pagamento da reserva seguinte na fila.';
 

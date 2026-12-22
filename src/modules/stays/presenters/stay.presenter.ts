@@ -17,6 +17,7 @@ type StayEntity = {
   cleaningFee: unknown;
   depositAmount: unknown;
   platformFee: unknown;
+  discountAmount: unknown;
   totalAmount: unknown;
   status: string;
   clientNote: string | null;
@@ -24,6 +25,7 @@ type StayEntity = {
   confirmedAt: Date | null;
   checkInConfirmedAt: Date | null;
   checkOutConfirmedAt: Date | null;
+  leftEarlyAt?: Date | null;
   cancelledAt: Date | null;
   cancellationReason: string | null;
   createdAt: Date;
@@ -42,6 +44,14 @@ type StayEntity = {
 };
 
 type StayDetailsEntity = StayEntity & {
+  owner: StayEntity['owner'] & { phone?: string };
+  emergencies?: Array<{
+    id: string;
+    kind: string;
+    note: string | null;
+    createdAt: Date;
+    resolvedAt: Date | null;
+  }>;
   payment?: {
     id: string;
     status: string;
@@ -74,6 +84,7 @@ export class StayPresenter {
       cleaningFee: Number(stay.cleaningFee),
       depositAmount: Number(stay.depositAmount),
       platformFee: Number(stay.platformFee),
+      discountAmount: Number(stay.discountAmount),
       totalAmount: Number(stay.totalAmount),
       status: stay.status,
       clientNote: stay.clientNote,
@@ -81,6 +92,7 @@ export class StayPresenter {
       confirmedAt: stay.confirmedAt,
       checkInConfirmedAt: stay.checkInConfirmedAt,
       checkOutConfirmedAt: stay.checkOutConfirmedAt,
+      leftEarlyAt: stay.leftEarlyAt ?? null,
       cancelledAt: stay.cancelledAt,
       cancellationReason: stay.cancellationReason,
       createdAt: stay.createdAt,
@@ -99,11 +111,22 @@ export class StayPresenter {
   }
 
   /** `seesAddress`: a morada só sai a quem tem direito a ela. */
-  static toDetails(stay: StayDetailsEntity, viewer: { seesAddress: boolean }) {
+  static toDetails(
+    stay: StayDetailsEntity,
+    viewer: { seesAddress: boolean; seesOwnerPhone?: boolean },
+  ) {
     const item = this.toListItem(stay);
 
     return {
       ...item,
+      ownerPhone: viewer.seesOwnerPhone ? (stay.owner.phone ?? null) : null,
+      emergencies: (stay.emergencies ?? []).map((e) => ({
+        id: e.id,
+        kind: e.kind,
+        note: e.note,
+        createdAt: e.createdAt,
+        resolvedAt: e.resolvedAt,
+      })),
       property: {
         ...item.property,
         address: viewer.seesAddress ? (stay.property.address ?? null) : null,

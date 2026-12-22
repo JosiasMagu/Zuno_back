@@ -96,11 +96,16 @@ export class VerificationService {
   /**
    * Gasta o código da conta, ou lança. Um código só serve uma vez, e cada
    * código errado conta para o limite da hora.
+   *
+   * `refuse` corre com o código certo mas antes de o gastar, e devolve o erro
+   * a lançar quando falta mais alguma coisa. Uma resposta errada a essa coisa
+   * conta como um código errado, para ninguém a adivinhar às tentativas.
    */
   async consumeCode(input: {
     userId: string;
     code: string;
     purpose: VerificationPurpose;
+    refuse?: () => { error: Error; wrongAnswer: boolean } | null;
   }): Promise<void> {
     await this.assertWrongAttemptsBelowLimit(input.userId, input.purpose);
 
@@ -120,6 +125,12 @@ export class VerificationService {
     }
 
     const matches = await bcrypt.compare(input.code, pending.codeHash);
+
+    const refusal = matches ? input.refuse?.() : null;
+    if (refusal) {
+      if (!refusal.wrongAnswer) await this.giveAttemptBack(pending.id);
+      throw refusal.error;
+    }
 
     if (!matches || !(await this.markUsed(pending.id))) {
       throw invalidCodeError();
@@ -260,6 +271,14 @@ export class VerificationService {
     });
 
     return count === 1;
+  }
+
+  /** O código estava certo e vai voltar a ser usado: não foi uma falha. */
+  private async giveAttemptBack(codeId: string): Promise<void> {
+    await this.prisma.verificationCode.updateMany({
+      where: { id: codeId, attempts: { gt: 0 } },
+      data: { attempts: { decrement: 1 } },
+    });
   }
 
   /**

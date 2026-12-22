@@ -13,10 +13,10 @@ import { expectMoneyReconciles } from './helpers/reconciliation';
 // recebe o valor menos 10%. Com urgência o orçamento sobe 30%.
 const SERVICE_AMOUNT = 5000;
 const PLATFORM_FEE = 500;
-const TOTAL_CHARGED = 5500;
+const TOTAL_CHARGED = 5000;
 const PROVIDER_PAYOUT = 4500;
 const URGENT_SERVICE_AMOUNT = 6500;
-const URGENT_TOTAL_CHARGED = 7150;
+const URGENT_TOTAL_CHARGED = 6500;
 
 describe('Service quote acceptance E2E', () => {
   let app: INestApplication;

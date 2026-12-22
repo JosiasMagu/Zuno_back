@@ -17,6 +17,7 @@ import { PropertiesModule } from './modules/properties/properties.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { ServicesModule } from './modules/services/services.module';
 import { StaysModule } from './modules/stays/stays.module';
+import { VisitsModule } from './modules/visits/visits.module';
 import { UsersModule } from './modules/users/users.module';
 import { VerificationsModule } from './modules/verifications/verifications.module';
 import { AuditModule } from './shared/audit/audit.module';
@@ -59,6 +60,7 @@ import { SentryModule } from './shared/sentry/sentry.module';
     ServicesModule,
     PropertiesModule,
     StaysModule,
+    VisitsModule,
     BookingsModule,
     PaymentsModule,
     DisputesModule,

@@ -6,10 +6,11 @@ Aluguer de casas na Zuno, em dois modos:
   mesmo ciclo do aluguer de equipamento: pedido → confirmação → pagamento no
   escrow → entrada → saída → caução devolvida.
 - **Arrendamento** — por mês, de longa duração. A Zuno **liga o inquilino ao
-  dono**: visita → candidatura → aprovação → pagamento de entrada → entrega das
-  chaves. **Depois de o inquilino ter a casa, a Zuno não faz mais nada**: as
-  rendas mensais, a caução durante o contrato e o fim do contrato ficam entre
-  os dois.
+  dono** através de uma **visita paga (50 MZN)**: o cliente marca o dia e a
+  hora e paga a taxa; o dono confirma ou recusa. Com a visita confirmada, o
+  cliente vê a morada e o telefone do dono. **Tudo o resto fica entre os
+  dois**: renda adiantada, caução, contrato, rendas mensais e fim do contrato
+  pagam-se e combinam-se directamente, fora da Zuno (decisão de 19-12-2026).
 
 Um imóvel pode estar disponível num modo ou nos dois (`rentalMode = BOTH`).
 
@@ -36,7 +37,7 @@ backend e a app.
 | `maxGuests` | int? | Obrigatório para estadia curta. |
 | `amenities` | `PropertyAmenity[]` | Lista fechada (abaixo). |
 | `city`, `neighbourhood` | string | Públicos (ex.: Maputo, Sommerschield). |
-| `address` | string | **Privado**: só aparece ao cliente com estadia confirmada, visita confirmada ou arrendamento aprovado. |
+| `address` | string | **Privado**: só aparece ao cliente com estadia confirmada ou visita confirmada. |
 | `latitude`, `longitude` | decimal? | Públicos arredondados a 2 casas, como no equipamento. |
 | `pricePerNight` | decimal? | Obrigatório se o modo inclui estadia curta. |
 | `cleaningFee` | decimal? | Opcional, por estadia. |
@@ -78,8 +79,8 @@ disponível (`PATCH /properties/:id/toggle`) quando a casa ficar livre.
 | `rentalAmount` | decimal | `nights × pricePerNight`. |
 | `cleaningFee` | decimal | Cópia do imóvel (0 se não tiver). |
 | `depositAmount` | decimal | Cópia de `stayDeposit`. |
-| `platformFee` | decimal | 10% de `rentalAmount + cleaningFee` (`PLATFORM_FEE_PERCENT`), pago pelo cliente. O dono recebe noites + limpeza **por inteiro**. |
-| `totalAmount` | decimal | rental + limpeza + caução + fee. |
+| `platformFee` | decimal | 10% de `rentalAmount + cleaningFee` (`PLATFORM_FEE_PERCENT`), descontado ao dono. Não entra no total nem aparece ao cliente. |
+| `totalAmount` | decimal | rental + limpeza + caução. |
 | `status` | `BookingStatus` | Mesmo enum das reservas de equipamento. |
 | `clientNote` | string? | |
 | `expiresAt`, `confirmedAt`, `checkInConfirmedAt`, `checkOutConfirmedAt`, `cancelledAt`, `cancellationReason` | | |
@@ -94,13 +95,28 @@ ser o `checkIn` da seguinte.
 | Campo | Tipo | Notas |
 |---|---|---|
 | `propertyId`, `clientId`, `ownerId` | uuid | |
-| `proposedAt` | datetime | Proposta do cliente; o dono confirma ou propõe outra (`rescheduledAt`). |
-| `message` | string? | |
-| `status` | `VisitStatus` | `REQUESTED`, `CONFIRMED`, `DECLINED`, `CANCELLED`, `DONE`. |
+| `scheduledFor` | datetime | Dia e hora escolhidos pelo cliente (07:00–19:00 em Maputo, pelo menos 3h à frente, até 30 dias). |
+| `message` | string? | Até 500 caracteres. |
+| `status` | `VisitStatus` | `AWAITING_PAYMENT`, `REQUESTED`, `CONFIRMED`, `DECLINED`, `CANCELLED`, `EXPIRED`, `NO_SHOW_REPORTED`, `COMPLETED`. |
+| `fee` | decimal | 50 MZN (`VISIT_FEE`). Toda para a Zuno; o dono não recebe nada dela. |
+| `expiresAt` | datetime? | Prazo para pagar: o mais cedo entre 24h e 1h antes da visita. |
+| `confirmedAt`, `declineReason`, `cancelledAt`, `cancelledById`, `cancellationReason`, `noShowReportedAt`, `noShowNote`, `resolvedById`, `completedAt` | | Histórico. |
 
-Sem pagamento. A morada fica visível ao cliente quando a visita é confirmada.
+A taxa é um `Payment` com `visitId` (`rentalAmount = platformFee =
+totalCharged = 50`, `ownerPayout = 0`). Fica retida (`HELD`) até a visita
+acabar; quando fica para a Zuno, `keepVisitFee` regista uma saída `PLATFORM`
+no ledger e o pagamento passa a `RELEASED` sem payout. Uma taxa de visita não
+gasta a oferta de boas-vindas.
 
-### `Lease` (arrendamento)
+A morada e o telefone do dono só aparecem ao cliente com a visita
+`CONFIRMED`, `NO_SHOW_REPORTED` ou `COMPLETED`; o telefone do cliente aparece
+ao dono nas mesmas condições.
+
+### `Lease` (arrendamento) — não construído
+
+> Proposta antiga, posta de lado a 19-12-2026: o arrendamento acaba na visita
+> paga. Fica aqui como referência caso a Zuno volte a tratar do pagamento de
+> entrada.
 
 | Campo | Tipo | Notas |
 |---|---|---|
@@ -161,36 +177,38 @@ Cancelamento (igual à política D2):
   menos fee); o resto + caução + fee voltam.
 - Dono cancela uma estadia confirmada → reembolso total + strike.
 
-### Arrendamento
+### Arrendamento: a visita paga
 
 ```
-(visita opcional) ─> APPLIED ──(dono aprova)──> APPROVED ──(pagamento de entrada)──> [chaves entregues] MOVED_IN  (fim para a Zuno)
-                        │                          │                                         ↘ DISPUTED
-                        └─> REJECTED / CANCELLED   └─(não pago em 72h)──> EXPIRED
+AWAITING_PAYMENT ──(cliente paga 50 MZN)──> REQUESTED ──(dono confirma)──> CONFIRMED ──(depois da hora)──> COMPLETED
+       │                                       │                              │                    ↘ NO_SHOW_REPORTED ──(admin)──> COMPLETED / CANCELLED
+       └─(sem pagamento)──> EXPIRED            ├─(dono recusa)──> DECLINED   └─(cancelada)──> CANCELLED
+                                               └─(sem resposta até à hora)──> EXPIRED
 ```
 
-1. A visita não é obrigatória, mas a app sugere-a antes de candidatar.
-2. Inquilino candidata-se (`POST /leases`). O dono aprova (pode mudar a data
-   de entrada) ou rejeita. Sem resposta em 5 dias, a candidatura expira.
-3. Aprovado, o inquilino faz o **pagamento de entrada** (renda adiantada +
-   caução + taxa) **pelo escrow da Zuno**, em **72h**; senão `EXPIRED` e o
-   imóvel volta a aceitar candidaturas.
-4. **No dia da entrada**, o inquilino confirma que recebeu as chaves e que a
-   casa está como anunciada: `MOVED_IN`, imóvel `RENTED`. Nesse momento sai
-   **tudo** para o dono (renda adiantada e caução, por inteiro); a Zuno fica
-   só com a taxa paga pelo inquilino e não guarda a caução durante o contrato.
-   Automático: sem confirmação nem disputa em **3 dias** após `startDate`,
-   confirma-se sozinho.
-5. A partir daqui a Zuno não faz mais nada: rendas mensais, caução e fim do
-   contrato são entre o dono e o inquilino.
-
-Disputa: só até à entrega das chaves (casa diferente do anunciado, chaves
-não entregues). Depois de `MOVED_IN` não há disputas na Zuno.
+1. O cliente escolhe o dia e a hora e paga a taxa. Só um pedido aberto por
+   cliente e casa. O dono só vê o pedido depois de pago.
+2. O dono confirma (antes da hora) ou recusa. Recusar, ou não responder até à
+   hora da visita, devolve a taxa.
+3. Confirmada: o cliente vê a morada e o telefone do dono.
+4. Depois da hora, o cliente diz que a visita aconteceu (a taxa fica para a
+   Zuno) ou, até 24h depois, que o dono não apareceu. Sem resposta em 24h,
+   fica `COMPLETED` sozinha.
+5. Falta reportada: um admin decide. Dono faltou → taxa devolvida + falta
+   (strike) para o dono. Senão → `COMPLETED`, a taxa fica.
 
 Cancelamento:
-- Antes do pagamento: qualquer um, sem custo.
-- Depois do pagamento e antes da entrada: inquilino → reembolso total menos
-  uma renda (fica para o dono); dono → reembolso total + strike.
+- Cliente, antes de o dono confirmar: sem custo (taxa devolvida, se paga).
+- Cliente, depois de o dono confirmar: a taxa não é devolvida.
+- Dono: a taxa é devolvida; se a visita já estava confirmada, leva uma falta.
+- Depois da hora da visita ninguém cancela.
+
+Depois da visita, renda adiantada, caução, contrato e rendas mensais são
+combinados e pagos directamente entre o dono e o inquilino. A Zuno não
+intervém nem aceita disputas sobre isso.
+
+> A proposta maior (horários do dono, código de presença, multas) está em
+> `docs/ARRENDAMENTO.md` e não foi construída.
 
 ---
 
@@ -218,7 +236,7 @@ Todos sob `/api/v1`, mesmas regras de auth, paginação (`meta`) e erros.
 
 | Método | Rota | Quem | Notas |
 |---|---|---|---|
-| GET | `/stays/quote?propertyId=&checkIn=&checkOut=&guests=` | público | Preço sem criar nada: `{ nights, rentalAmount, cleaningFee, depositAmount, platformFee, totalAmount, available }`. |
+| GET | `/stays/quote?propertyId=&checkIn=&checkOut=&guests=` | público | Preço sem criar nada: `{ nights, rentalAmount, cleaningFee, depositAmount, totalAmount, available }`. |
 | POST | `/stays` | cliente | `{ propertyId, checkIn, checkOut, guests, note? }`. |
 | GET | `/stays/me` · `/stays/hosting` · `/stays/:id` | cliente / dono | |
 | PATCH | `/stays/:id/confirm` · `/decline` | dono | |
@@ -230,25 +248,22 @@ Todos sob `/api/v1`, mesmas regras de auth, paginação (`meta`) e erros.
 
 | Método | Rota | Quem |
 |---|---|---|
-| POST | `/properties/:id/visits` | cliente — `{ proposedAt, message? }` |
-| GET | `/visits/me` · `/visits/hosting` | cliente / dono |
-| PATCH | `/visits/:id/confirm` · `/decline` · `/reschedule` (`{ proposedAt }`) · `/cancel` · `/done` | conforme o papel |
+| POST | `/visits` | cliente — `{ propertyId, scheduledFor, message? }`; cria a visita e o pagamento (`PENDING`). |
+| POST | `/payments/visit/:visitId/mock-pay` | cliente — só em desenvolvimento. Em produção, o fluxo M-Pesa normal. |
+| GET | `/visits/me` · `/visits/hosting` · `/visits/:id` | cliente / dono (o dono não vê as que estão por pagar) |
+| PATCH | `/visits/:id/confirm` · `/decline` (`{ reason? }`) | dono |
+| PATCH | `/visits/:id/cancel` (`{ reason? }`) | cliente ou dono |
+| PATCH | `/visits/:id/complete` · `/report-no-show` (`{ note? }`) | cliente, depois da hora |
+| GET | `/visits/admin/reported` | admin |
+| PATCH | `/visits/:id/resolve-no-show` (`{ ownerMissed }`) | admin |
 
-### Arrendamentos
+Tarefa `visits-lifecycle` (a cada 10 minutos): expira visitas por pagar e
+pedidos sem resposta (com reembolso) e dá por feitas as confirmadas 24h depois
+da hora.
 
-| Método | Rota | Quem | Notas |
-|---|---|---|---|
-| GET | `/leases/quote?propertyId=&months=` | público | `{ monthlyRent, advanceAmount, depositAmount, platformFee, totalAmount }`. |
-| POST | `/leases` | inquilino | `{ propertyId, startDate, months, occupants, note? }`. |
-| GET | `/leases/me` · `/leases/hosting` · `/leases/:id` | inquilino / dono | |
-| PATCH | `/leases/:id/approve` (`{ startDate? }`) · `/reject` | dono | |
-| PATCH | `/leases/:id/cancel` | um dos dois | Política acima. |
-| PATCH | `/leases/:id/move-in` | inquilino | Confirma as chaves (equivale ao release do pagamento de entrada). |
-| POST | `/payments/initiate` | inquilino | `{ leaseId }`. |
-
-Push novos: estadia pedida/confirmada/recusada/expirada; visita
-pedida/confirmada/remarcada; candidatura recebida/aprovada/rejeitada;
-lembrete de check-in e de entrada (véspera).
+Push: visita pedida (ao dono, depois do pagamento), confirmada, recusada,
+cancelada, falta reportada e decidida. `data = { type: 'visit', visitId }`.
+Estadias: pedida/confirmada/recusada/expirada; lembrete de check-in.
 
 ---
 
@@ -260,14 +275,14 @@ Seguem o design actual (cabeçalho Zuno, hexágonos, `FormField`, `HexButton`,
 | Ecrã | O que tem |
 |---|---|
 | **Casas** (interruptor no Início) | No topo do Início, interruptor *Equipamentos / Casas*; em Casas, pesquisa e um segundo interruptor *Estadias / Arrendar*; filtros (tipo, quartos, preço); em estadias, escolha de datas e hóspedes; destaque + grelha de cartões (foto em hexágono, tipo, bairro, quartos/casas de banho, preço por noite ou por mês). |
-| **Detalhe do imóvel** | Fotos, título, dono, etiquetas (tipo, quartos, casas de banho, área, mobilado), preço, comodidades com ícones, descrição, bairro (morada depois de confirmado), regras (horas de entrada/saída, mínimo de noites ou de meses), calendário de disponibilidade. Botões: *Reservar estadia* e/ou *Pedir visita* + *Candidatar-me*. |
-| **Reservar estadia** | Calendário de datas, hóspedes, resumo do preço (noites × preço, limpeza, caução, taxa), nota. |
-| **Pedir visita** | Data e hora, mensagem. |
-| **Candidatura** | Data de entrada, duração (meses), ocupantes, sobre mim, resumo do pagamento de entrada. |
-| **Estadia / Arrendamento (detalhe)** | Como o detalhe da reserva: estado, pagamento, confirmar chaves, saída (estadia), problema, avaliação. No arrendamento termina na entrega das chaves. |
+| **Detalhe do imóvel** | Fotos, título, dono, etiquetas (tipo, quartos, casas de banho, área, mobilado), preço, comodidades com ícones, descrição, bairro (morada depois de confirmado), regras (horas de entrada/saída, mínimo de noites ou de meses), calendário de disponibilidade. Botões: *Reservar estadia* ou *Pedir visita*, e conversa com o dono. |
+| **Reservar estadia** | Calendário de datas, hóspedes, resumo do preço (noites × preço, limpeza, caução), nota. |
+| **Pedir visita** | Dia (próximos 14 dias) e hora (08:00–18:00), mensagem, a taxa de 50 MZN e as suas regras, pagar via M-Pesa. |
+| **Visita (detalhe)** | Estado, o que acontece a seguir com contagem, morada e telefone depois de confirmada, e as acções de cada lado (pagar, confirmar, recusar, cancelar, "a visita aconteceu", "o dono não apareceu", decisão do admin). |
+| **Estadia (detalhe)** | Como o detalhe da reserva: estado, pagamento, confirmar chaves, saída, problema, avaliação. |
 | **Publicar casa** | Passos: Tipo e modo → Detalhes → Preços e regras → Fotos. |
-| **Dono** | *As minhas casas* (lista com estado), e no separador *Pedidos* um grupo de casas: estadias, visitas, candidaturas. |
-| **Perfil** | *As minhas estadias*, *Arrendamentos*, *Visitas*; para donos, *As minhas casas*. |
+| **Dono** | *As minhas casas* (lista com estado); em Perfil, *Estadias recebidas* e *Visitas recebidas*. |
+| **Perfil** | *Estadias* e *Visitas a casas*; para donos, *As minhas casas*. Admin: separador *Visitas* com as faltas por decidir. |
 
 ---
 
@@ -277,11 +292,10 @@ Seguem o design actual (cabeçalho Zuno, hexágonos, `FormField`, `HexButton`,
    modelo `Property` + fotos + aprovação do admin; pesquisa e detalhe; estadia
    de ponta a ponta (pedido, confirmação, pagamento, check-in, check-out,
    caução, cancelamento, disputa, avaliação, chat).
-2. **Arrendamento**: visitas, candidatura, aprovação, pagamento de entrada,
-   entrega das chaves. A Zuno termina aqui.
+2. **Arrendamento**: a visita paga de 50 MZN. A Zuno termina aqui.
 
-Fora do âmbito (decidido): rendas mensais, caução durante o contrato e fim do
-contrato — ficam entre o dono e o inquilino.
+Fora do âmbito (decidido): candidatura, pagamento de entrada, rendas mensais,
+caução e fim do contrato — ficam entre o dono e o inquilino.
 
 ## Decisões
 
@@ -291,22 +305,24 @@ Tomadas:
 - **Pagamento de entrada do arrendamento**: pelo escrow da Zuno; sai todo para
   o dono quando o inquilino confirma as chaves.
 - **Depois da entrada**: a Zuno não acompanha o arrendamento.
-- **Taxa — para toda a plataforma**: **10%, pagos só pelo cliente**. O
-  fornecedor recebe o valor do aluguer/serviço por inteiro. Hoje o código
-  também desconta 10% ao fornecedor (a Zuno ficava com 20%); isso deixa de
-  acontecer em equipamento, serviços e casas (ver "Fase 0").
+- **Comissão — para toda a plataforma** (19-12-2026, substitui a decisão de ser
+  o cliente a pagá-la): **10%, pagos só pelo fornecedor**. O cliente paga o
+  preço anunciado e não vê a comissão; o fornecedor recebe 90%. A percentagem
+  consta dos Termos do fornecedor.
 
-## Fase 0 — taxa só do lado do cliente
+## Comissão — como se calcula
 
-Antes das casas, mudar o cálculo existente:
-- `ownerPayout` = `rentalAmount` (equipamento) e `serviceAmount` (serviço),
-  sem descontar a fee.
-- Cancelamento tardio do cliente: os 30% retidos vão por inteiro para o
-  fornecedor; a fee do cliente fica com a plataforma (não reembolsável, como
-  já decidido em D2).
-- Resoluções de disputa: a mesma regra (o que cabe ao fornecedor não perde a fee).
-- Invariante mantém-se: `refund_cliente + payout_fornecedor + fee_retida = totalCharged`.
-- Pagamentos já criados mantêm o `ownerPayout` guardado.
+- `totalAmount` / `totalCharged` = aluguer (ou serviço) + limpeza + caução. A
+  comissão **não** entra.
+- `platformFee` = 10% do aluguer ou serviço (e da limpeza). A caução não paga
+  comissão.
+- `ownerPayout` = aluguer ou serviço (e limpeza) − `platformFee`.
+- Cancelamento tardio do cliente: dos 30% retidos, 10% ficam com a plataforma
+  e o resto vai para o fornecedor.
+- Invariante: `refund_cliente + payout_fornecedor + comissão = totalCharged`.
+- As reservas e os pagamentos já criados mantêm os valores guardados. Até
+  19-12-2026 a taxa também se somava ao total do cliente e a Zuno ficava com
+  20%.
 
 ---
 
@@ -375,9 +391,8 @@ momento do pedido).
 - **Suspensão por strikes:** pausa também os imóveis activos do dono.
 - **Lembrete da véspera:** sai uma vez, com o pagamento retido.
 - **`totalStays`** conta as estadias concluídas, em vez de um contador.
-- **Taxa:** a estadia segue o equipamento. O cliente paga 10% e o dono
-  recebe as noites e a limpeza menos 10%, por isso a plataforma fica com 20%
-  (ver «Em aberto», ponto 1).
+- **Comissão:** a estadia segue o equipamento. O cliente paga o preço
+  anunciado e o dono recebe as noites e a limpeza menos 10%.
 
 ### Erros novos (`errorCode`)
 

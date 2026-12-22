@@ -18,6 +18,7 @@ import {
   Prisma,
   ServiceBookingStatus,
   UserRole,
+  VisitStatus,
 } from '@prisma/client';
 import * as crypto from 'crypto';
 
@@ -88,6 +89,14 @@ const PAYMENT_WITH_PARTIES_INCLUDE = {
   stay: {
     select: { id: true, checkIn: true, checkOut: true, status: true },
   },
+  visit: {
+    select: {
+      id: true,
+      scheduledFor: true,
+      status: true,
+      property: { select: { title: true } },
+    },
+  },
   client: { select: { id: true, name: true, avatarUrl: true } },
   owner: { select: { id: true, name: true, avatarUrl: true } },
 } satisfies Prisma.PaymentInclude;
@@ -97,6 +106,7 @@ const RESERVATION_STATUS_INCLUDE = {
   booking: { select: { id: true, status: true } },
   serviceBooking: { select: { id: true, status: true } },
   stay: { select: { id: true, status: true } },
+  visit: { select: { id: true, status: true } },
 } satisfies Prisma.PaymentInclude;
 
 /** O que a libertação e o reembolso precisam de saber do pagamento. */
@@ -112,6 +122,8 @@ interface ReservationPaymentAction {
   bookingId: string | null;
   serviceBookingId: string | null;
   stayId: string | null;
+  /** Taxa de visita a uma casa. */
+  visitId?: string | null;
   /** Quem pediu a acção. Null quando é o sistema a agir sozinho. */
   actorId: string | null;
 }
@@ -121,6 +133,7 @@ interface PaymentReservations {
   booking: { status: BookingStatus } | null;
   serviceBooking: { status: ServiceBookingStatus } | null;
   stay: { status: BookingStatus } | null;
+  visit?: { status: VisitStatus } | null;
 }
 
 /** Os ids das reservas de um pagamento, para uma acção sobre ele. */
@@ -128,11 +141,13 @@ function reservationIdsOf(payment: {
   booking: { id: string } | null;
   serviceBooking: { id: string } | null;
   stay: { id: string } | null;
+  visit?: { id: string } | null;
 }) {
   return {
     bookingId: payment.booking?.id ?? null,
     serviceBookingId: payment.serviceBooking?.id ?? null,
     stayId: payment.stay?.id ?? null,
+    visitId: payment.visit?.id ?? null,
   };
 }
 
@@ -250,6 +265,7 @@ export class PaymentsService {
         rentalAmount,
         depositAmount: stay.depositAmount,
         platformFee: stay.platformFee,
+        discountAmount: stay.discountAmount,
         totalCharged: stay.totalAmount,
         ownerPayout: this.calculateOwnerPayout(
           rentalAmount,
@@ -333,6 +349,14 @@ export class PaymentsService {
           stay: {
             select: { id: true, checkIn: true, checkOut: true, status: true },
           },
+          visit: {
+            select: {
+              id: true,
+              scheduledFor: true,
+              status: true,
+              property: { select: { title: true } },
+            },
+          },
           owner: {
             select: {
               id: true,
@@ -390,6 +414,14 @@ export class PaymentsService {
         },
         stay: {
           select: { id: true, checkIn: true, checkOut: true, status: true },
+        },
+        visit: {
+          select: {
+            id: true,
+            scheduledFor: true,
+            status: true,
+            property: { select: { title: true } },
+          },
         },
         client: {
           select: {
@@ -614,7 +646,12 @@ export class PaymentsService {
     assertNotPartyToPayment(userId, payment);
     this.assertRefundable(payment);
 
-    if (!payment.booking && !payment.serviceBooking && !payment.stay) {
+    if (
+      !payment.booking &&
+      !payment.serviceBooking &&
+      !payment.stay &&
+      !payment.visit
+    ) {
       throw new BadRequestException('Pagamento sem reserva associada.');
     }
 
@@ -893,6 +930,7 @@ export class PaymentsService {
         rentalAmount: booking.rentalAmount,
         depositAmount: booking.depositAmount,
         platformFee: booking.platformFee,
+        discountAmount: booking.discountAmount,
         totalCharged: booking.totalAmount,
         ownerPayout: this.calculateOwnerPayout(
           Number(booking.rentalAmount),
@@ -922,15 +960,17 @@ export class PaymentsService {
     booking,
     serviceBooking,
     stay,
+    visit,
   }: PaymentReservations) {
-    if (!booking && !serviceBooking && !stay) {
+    if (!booking && !serviceBooking && !stay && !visit) {
       throw new BadRequestException('Pagamento sem reserva associada.');
     }
 
     const cancelled =
       booking?.status === BookingStatus.CANCELLED ||
       stay?.status === BookingStatus.CANCELLED ||
-      serviceBooking?.status === ServiceBookingStatus.CANCELLED;
+      serviceBooking?.status === ServiceBookingStatus.CANCELLED ||
+      (visit != null && visit.status !== VisitStatus.AWAITING_PAYMENT);
 
     if (cancelled) {
       throw new BadRequestException(
@@ -965,7 +1005,16 @@ export class PaymentsService {
     booking,
     serviceBooking,
     stay,
+    visit,
   }: PaymentReservations) {
+    // A taxa de visita não vai para o dono: fica para a Zuno quando a visita
+    // acontece, pelo fluxo das visitas.
+    if (visit) {
+      throw new BadRequestException(
+        'A taxa de uma visita não se liberta ao dono. Fica para a Zuno quando a visita acontece.',
+      );
+    }
+
     if (stay) {
       if (stay.status !== BookingStatus.CONFIRMED) {
         throw new BadRequestException(
@@ -1225,14 +1274,24 @@ export class PaymentsService {
 
   private async cancelReservationForRefund(
     tx: Prisma.TransactionClient,
-    { bookingId, serviceBookingId, stayId }: ReservationPaymentAction,
+    { bookingId, serviceBookingId, stayId, visitId }: ReservationPaymentAction,
   ) {
     const cancellation = {
       cancelledAt: new Date(),
       cancellationReason: 'Reserva cancelada por reembolso do pagamento.',
     };
 
-    if (stayId) {
+    if (visitId) {
+      await tx.propertyVisit.update({
+        where: { id: visitId },
+        data: {
+          status: VisitStatus.CANCELLED,
+          expiresAt: null,
+          cancelledAt: cancellation.cancelledAt,
+          cancellationReason: 'Visita cancelada por reembolso da taxa.',
+        },
+      });
+    } else if (stayId) {
       await tx.stay.update({
         where: { id: stayId },
         data: {
@@ -1314,6 +1373,109 @@ export class PaymentsService {
     );
 
     return this.confirmMock(userId, result.data.id);
+  }
+
+  /**
+   * O mesmo que `initiateMock`, para uma reserva de serviço. O pagamento já
+   * existe desde que o orçamento foi aceite. Só fora de produção.
+   */
+  async initiateMockForService(userId: string, serviceBookingId: string) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ForbiddenException(
+        'Pagamentos simulados não estão disponíveis neste ambiente.',
+      );
+    }
+
+    const payment = await this.prisma.payment.findUnique({
+      where: { serviceBookingId },
+      select: {
+        id: true,
+        clientId: true,
+        status: true,
+        serviceBooking: { select: { status: true } },
+      },
+    });
+
+    if (!payment) throw new NotFoundException('Reserva não encontrada.');
+    if (payment.clientId !== userId) {
+      throw new ForbiddenException('Apenas o cliente pode pagar esta reserva.');
+    }
+    if (
+      payment.status !== PaymentStatus.PENDING ||
+      payment.serviceBooking?.status !== ServiceBookingStatus.PENDING
+    ) {
+      throw new BadRequestException('Esta reserva já não está por pagar.');
+    }
+
+    return this.confirmMock(userId, payment.id);
+  }
+
+  /** O mesmo que `initiateMock`, para a taxa de uma visita. Só fora de produção. */
+  async initiateMockForVisit(userId: string, visitId: string) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ForbiddenException(
+        'Pagamentos simulados não estão disponíveis neste ambiente.',
+      );
+    }
+
+    const payment = await this.prisma.payment.findUnique({
+      where: { visitId },
+      select: {
+        id: true,
+        clientId: true,
+        status: true,
+        visit: { select: { status: true } },
+      },
+    });
+
+    if (!payment) throw new NotFoundException('Visita não encontrada.');
+    if (payment.clientId !== userId) {
+      throw new ForbiddenException('Apenas o cliente pode pagar esta visita.');
+    }
+    if (
+      payment.status !== PaymentStatus.PENDING ||
+      payment.visit?.status !== VisitStatus.AWAITING_PAYMENT
+    ) {
+      throw new BadRequestException('Esta visita já não está por pagar.');
+    }
+
+    return this.confirmMock(userId, payment.id);
+  }
+
+  /**
+   * A taxa de uma visita fica para a Zuno: sai toda do escrow para a
+   * plataforma, sem payout a ninguém. Dentro da transacção de quem decide.
+   */
+  async keepVisitFee(
+    tx: Prisma.TransactionClient,
+    paymentId: string,
+    actorId: string | null,
+    reason: string,
+  ) {
+    const payment = await tx.payment.findUnique({
+      where: { id: paymentId },
+      select: { status: true, totalCharged: true, visitId: true },
+    });
+
+    if (payment?.status !== PaymentStatus.HELD || !payment.visitId) {
+      throw new BadRequestException(
+        'Só a taxa retida de uma visita pode ficar para a Zuno.',
+      );
+    }
+
+    await this.ledger.record(tx, {
+      paymentId,
+      direction: LedgerDirection.OUTFLOW,
+      party: LedgerParty.PLATFORM,
+      amount: Number(payment.totalCharged),
+      reason,
+      actorId,
+    });
+
+    await tx.payment.update({
+      where: { id: paymentId },
+      data: { status: PaymentStatus.RELEASED, releasedAt: new Date() },
+    });
   }
 
   private async confirmMock(userId: string, paymentId: string) {

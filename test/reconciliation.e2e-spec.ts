@@ -14,11 +14,11 @@ import { disconnectTestPrisma, getTestPrisma } from './helpers/db';
 import { createHeldServiceBooking } from './helpers/service-flow';
 
 // Aluguer de 3 dias a 1500 MZN por dia com 5000 de depósito: o cliente paga
-// 9950, o provider recebe 4050 e a plataforma fica com 900.
-const TOTAL_CHARGED = 9950;
+// 9500, o provider recebe 4050 e a plataforma fica com 450.
+const TOTAL_CHARGED = 9500;
 const DEPOSIT = 5000;
 const PROVIDER_PAYOUT = 4050;
-const PLATFORM_SHARE = 900;
+const PLATFORM_SHARE = 450;
 
 describe('Money reconciliation E2E', () => {
   let app: INestApplication;
@@ -160,7 +160,7 @@ describe('Money reconciliation E2E', () => {
 
       expect(report.paymentsChecked).toBe(2);
       expect(report.findings).toEqual([]);
-      expect(report.totals.heldInEscrow).toBe(TOTAL_CHARGED + 5500);
+      expect(report.totals.heldInEscrow).toBe(TOTAL_CHARGED + 5000);
     });
   });
 
@@ -227,7 +227,7 @@ describe('Money reconciliation E2E', () => {
           rentalAmount: original.rentalAmount,
           depositAmount: 0,
           platformFee: original.platformFee,
-          totalAmount: 4950,
+          totalAmount: 4500,
           status: 'CONFIRMED',
         },
       });
@@ -239,7 +239,7 @@ describe('Money reconciliation E2E', () => {
           rentalAmount: original.rentalAmount,
           depositAmount: 0,
           platformFee: original.platformFee,
-          totalCharged: 4950,
+          totalCharged: 4500,
           ownerPayout: PROVIDER_PAYOUT,
           method: 'MPESA',
           status: 'HELD',

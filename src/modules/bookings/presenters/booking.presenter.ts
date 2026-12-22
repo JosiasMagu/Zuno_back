@@ -9,6 +9,7 @@ type BookingBaseEntity = {
   rentalAmount: unknown;
   depositAmount: unknown;
   platformFee: unknown;
+  discountAmount: unknown;
   totalAmount: unknown;
   status: string;
   deliveryAddress: string | null;
@@ -98,6 +99,7 @@ export class BookingPresenter {
       rentalAmount: Number(booking.rentalAmount),
       depositAmount: Number(booking.depositAmount),
       platformFee: Number(booking.platformFee),
+      discountAmount: Number(booking.discountAmount),
       totalAmount: Number(booking.totalAmount),
       status: booking.status,
       deliveryAddress: booking.deliveryAddress,
@@ -143,6 +145,7 @@ export class BookingPresenter {
       rentalAmount: Number(booking.rentalAmount),
       depositAmount: Number(booking.depositAmount),
       platformFee: Number(booking.platformFee),
+      discountAmount: Number(booking.discountAmount),
       totalAmount: Number(booking.totalAmount),
       status: booking.status,
       deliveryAddress: booking.deliveryAddress,

@@ -26,7 +26,7 @@ import { expectMoneyReconciles } from './helpers/reconciliation';
 import { hashTestPassword, TEST_PASSWORD } from './helpers/seed-test-data';
 
 // Aluguer de 3 dias a 1500 MZN: o provider recebe 4050, abaixo do limite de
-// 4500, e sai sozinho. Um reembolso do total (9950) fica acima e espera por
+// 4500, e sai sozinho. Um reembolso do total (9500) fica acima e espera por
 // aprovação.
 const AUTO_MAX = 4500;
 const PROVIDER_PAYOUT = 4050;
@@ -247,6 +247,27 @@ describe('Payout dispatch E2E', () => {
 
       expect(await dispatcher.dispatchDue()).toBe(0);
       expect((await readPayout(payout.id)).status).toBe('PENDING');
+    });
+
+    it('waits, by itself and by hand, while the account was just recovered', async () => {
+      const payout = await createProviderPayout(PHONE('00'));
+      await prisma().user.update({
+        where: { id: payout.recipientId },
+        data: { payoutsHeldUntil: new Date(Date.now() + 3_600_000) },
+      });
+
+      expect(await dispatcher.dispatchDue()).toBe(0);
+      const byHand = await executeAs(secondAdmin, payout.id);
+      expect(byHand.status).toBe(403);
+      expect(byHand.body.errorCode).toBe('PAYOUTS_ON_HOLD');
+      expect((await readPayout(payout.id)).status).toBe('PENDING');
+
+      await prisma().user.update({
+        where: { id: payout.recipientId },
+        data: { payoutsHeldUntil: new Date(Date.now() - 1000) },
+      });
+      expect(await dispatcher.dispatchDue()).toBe(1);
+      expect((await readPayout(payout.id)).status).toBe('EXECUTED');
     });
 
     it('is sent once when two sends race for it', async () => {

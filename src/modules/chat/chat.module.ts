@@ -6,6 +6,7 @@ import { AuthModule } from '../auth/auth.module';
 import { ChatRateLimiter } from './chat-rate-limit';
 import { ChatController } from './controllers/chat.controller';
 import { ChatGateway } from './gateways/chat.gateway';
+import { ChatModerationService } from './services/chat-moderation.service';
 import { ChatService } from './services/chat.service';
 
 @Module({
@@ -21,7 +22,7 @@ import { ChatService } from './services/chat.service';
     }),
   ],
   controllers: [ChatController],
-  providers: [ChatGateway, ChatService, ChatRateLimiter],
+  providers: [ChatGateway, ChatService, ChatModerationService, ChatRateLimiter],
   exports: [ChatService],
 })
 export class ChatModule {}

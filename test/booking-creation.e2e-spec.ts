@@ -91,7 +91,7 @@ describe('Booking creation E2E', () => {
     expect(Number(booking.rentalAmount)).toBe(4500);
     expect(Number(booking.platformFee)).toBe(450);
     expect(Number(booking.depositAmount)).toBe(5000);
-    expect(Number(booking.totalAmount)).toBe(9950);
+    expect(Number(booking.totalAmount)).toBe(9500);
   });
 
   it('stores no address or note when none is sent', async () => {

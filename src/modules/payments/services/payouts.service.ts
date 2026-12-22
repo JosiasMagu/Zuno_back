@@ -19,6 +19,7 @@ import { ApiErrors } from '../../../common/exceptions/api.exception';
 import { ErrorCode } from '../../../common/exceptions/error-codes';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import { assertPayoutsNotHeld } from '../../../shared/payouts/payout-hold';
 import {
   runSerializable,
   writeConflict,
@@ -279,6 +280,7 @@ export class PayoutsService {
         amount: true,
         kind: true,
         payment: { select: { heldById: true } },
+        recipient: { select: { payoutsHeldUntil: true } },
       },
     });
 
@@ -298,6 +300,7 @@ export class PayoutsService {
 
     assertNotOwnPayout(adminId, payout);
     assertFourEyes(fourEyesEnabled(this.config), adminId, payout.payment);
+    assertPayoutsNotHeld(payout.recipient, 'este pagamento sai');
 
     const msisdn = dto.msisdn ?? payout.msisdn;
     if (!msisdn) {

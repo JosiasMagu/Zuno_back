@@ -30,6 +30,10 @@ import {
   writeConflict,
 } from '../../../shared/db/serializable-transaction';
 import { itemFailureOf } from '../../../shared/scheduling/job-failures';
+import {
+  payoutsHeld,
+  withoutPayoutHold,
+} from '../../../shared/payouts/payout-hold';
 import { processDue } from '../../../shared/scheduling/process-due';
 import { captureUnhandled } from '../../../shared/sentry/sentry';
 import {
@@ -131,7 +135,7 @@ export class PayoutDispatcher {
             status: PayoutStatus.PENDING,
             msisdn: { not: null },
             // Para uma conta suspensa nada sai sozinho: espera por um admin.
-            recipient: { isActive: true },
+            recipient: { isActive: true, ...withoutPayoutHold() },
             OR: [unapproved, { approvedAt: { not: null } }],
           },
           select: { id: true },
@@ -287,12 +291,15 @@ export class PayoutDispatcher {
             msisdn: true,
             kind: true,
             paymentId: true,
+            recipient: { select: { payoutsHeldUntil: true } },
           },
         });
 
         if (payout?.status !== PayoutStatus.PENDING || !payout.msisdn) {
           return null;
         }
+        // Conta recuperada há pouco: fica na fila e sai quando o prazo acabar.
+        if (payoutsHeld(payout.recipient)) return null;
 
         await tx.payout.update({
           where: { id: payoutId },

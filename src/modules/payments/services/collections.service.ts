@@ -18,6 +18,7 @@ import {
   ProviderOperationStatus,
   ServiceBookingStatus,
   UnallocatedReason,
+  VisitStatus,
 } from '@prisma/client';
 
 import { ApiErrors } from '../../../common/exceptions/api.exception';
@@ -255,6 +256,7 @@ export class CollectionsService {
         booking: { select: { status: true } },
         serviceBooking: { select: { status: true } },
         stay: { select: { status: true } },
+        visit: { select: { status: true } },
       },
     });
 
@@ -482,10 +484,12 @@ export class CollectionsService {
         bookingId: true,
         serviceBookingId: true,
         stayId: true,
+        visitId: true,
         declaredReference: true,
         booking: { select: { status: true } },
         serviceBooking: { select: { status: true } },
         stay: { select: { status: true } },
+        visit: { select: { status: true } },
         disputes: OPEN_DISPUTE_SELECT,
       },
     });
@@ -585,6 +589,7 @@ export class CollectionsService {
       bookingId: string | null;
       serviceBookingId: string | null;
       stayId: string | null;
+      visitId: string | null;
     },
     money: ConfirmedMoney,
     expected: number,
@@ -606,6 +611,13 @@ export class CollectionsService {
       await tx.stay.update({
         where: { id: payment.stayId },
         data: { expiresAt: null },
+      });
+    }
+    // A visita paga passa para o dono confirmar ou recusar.
+    if (payment.visitId) {
+      await tx.propertyVisit.update({
+        where: { id: payment.visitId },
+        data: { status: VisitStatus.REQUESTED, expiresAt: null },
       });
     }
 
@@ -644,7 +656,12 @@ export class CollectionsService {
     booking: { status: BookingStatus } | null;
     serviceBooking: { status: ServiceBookingStatus } | null;
     stay: { status: BookingStatus } | null;
+    visit?: { status: VisitStatus } | null;
   }): boolean {
+    if (payment.visit) {
+      return payment.visit.status === VisitStatus.AWAITING_PAYMENT;
+    }
+
     if (payment.stay) {
       return payment.stay.status === BookingStatus.CONFIRMED;
     }

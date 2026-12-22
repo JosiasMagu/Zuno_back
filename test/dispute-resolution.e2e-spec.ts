@@ -24,14 +24,14 @@ import { expectMoneyReconciles } from './helpers/reconciliation';
 // o aluguer, 10% de taxa e o depósito; o provider recebe o aluguer menos 10%.
 const RENTAL = 4500;
 const DEPOSIT = 5000;
-const TOTAL_CHARGED = 9950;
+const TOTAL_CHARGED = 9500;
 const PROVIDER_PAYOUT = 4050;
-const PLATFORM_TAKE = 900;
+const PLATFORM_TAKE = 450;
 
 // Serviço orçamentado em 5000 MZN, sem depósito.
-const SERVICE_TOTAL_CHARGED = 5500;
+const SERVICE_TOTAL_CHARGED = 5000;
 const SERVICE_PROVIDER_PAYOUT = 4500;
-const SERVICE_PLATFORM_TAKE = 1000;
+const SERVICE_PLATFORM_TAKE = 500;
 
 const STARTS_IN_DAYS = 5;
 

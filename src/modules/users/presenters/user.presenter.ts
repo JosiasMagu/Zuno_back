@@ -15,6 +15,7 @@ type SafeUserEntity = {
   avatarUrl: string | null;
   bio: string | null;
   payoutMsisdn?: string | null;
+  payoutsHeldUntil?: Date | null;
   providerRating?: unknown;
   providerReviews?: number;
   clientRating?: unknown;
@@ -70,6 +71,7 @@ export class UserPresenter {
       avatarUrl: user.avatarUrl,
       bio: user.bio,
       payoutMsisdn: user.payoutMsisdn ?? null,
+      payoutsHeldUntil: user.payoutsHeldUntil ?? null,
       ...ratingsOf(user),
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,

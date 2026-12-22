@@ -51,19 +51,42 @@ function abortIfProduction(): void {
   }
 }
 
+// Equipamentos e serviços têm categorias próprias: nenhuma é das duas.
 const CATEGORIES = [
-  { slug: 'construcao', name: 'Construção', kind: CategoryKind.BOTH },
+  { slug: 'construcao', name: 'Construção', kind: CategoryKind.EQUIPMENT },
   { slug: 'agricultura', name: 'Agricultura', kind: CategoryKind.EQUIPMENT },
-  { slug: 'transporte', name: 'Transporte', kind: CategoryKind.BOTH },
+  { slug: 'transporte', name: 'Transporte', kind: CategoryKind.EQUIPMENT },
   { slug: 'eventos', name: 'Eventos', kind: CategoryKind.EQUIPMENT },
-  { slug: 'limpeza', name: 'Limpeza', kind: CategoryKind.BOTH },
-  { slug: 'jardinagem', name: 'Jardinagem', kind: CategoryKind.BOTH },
+  { slug: 'limpeza', name: 'Limpeza', kind: CategoryKind.EQUIPMENT },
+  { slug: 'jardinagem', name: 'Jardinagem', kind: CategoryKind.EQUIPMENT },
+  {
+    slug: 'construcao-servicos',
+    name: 'Construção',
+    kind: CategoryKind.SERVICE,
+  },
+  {
+    slug: 'transporte-servicos',
+    name: 'Transporte',
+    kind: CategoryKind.SERVICE,
+  },
+  { slug: 'limpeza-servicos', name: 'Limpeza', kind: CategoryKind.SERVICE },
+  {
+    slug: 'jardinagem-servicos',
+    name: 'Jardinagem',
+    kind: CategoryKind.SERVICE,
+  },
   {
     slug: 'electricidade',
     name: 'Electricidade',
     kind: CategoryKind.SERVICE,
   },
   { slug: 'canalizacao', name: 'Canalização', kind: CategoryKind.SERVICE },
+  { slug: 'eventos-servicos', name: 'Eventos', kind: CategoryKind.SERVICE },
+  {
+    slug: 'operadores-maquinas',
+    name: 'Operadores de máquinas',
+    kind: CategoryKind.SERVICE,
+  },
 ] as const;
 
 async function seedCategories() {

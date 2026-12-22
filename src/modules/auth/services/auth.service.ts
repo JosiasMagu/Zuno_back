@@ -1,16 +1,22 @@
 import {
   BadRequestException,
+  HttpStatus,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { UserRole, VerificationPurpose } from '@prisma/client';
 
-import { ApiErrors } from '../../../common/exceptions/api.exception';
+import {
+  ApiErrors,
+  ApiException,
+} from '../../../common/exceptions/api.exception';
 import { ErrorCode } from '../../../common/exceptions/error-codes';
 import { PrismaService } from '../../../shared/db/prisma.service';
 import { normalizeMzPhone } from '../../../shared/phone/mz-phone';
+import { PushService } from '../../../shared/push/push.service';
 import { ACCESS_TOKEN_TYPE, AccessTokenPayload } from '../access-token';
+import { SUPPLIER_RECOVERY_HOLD_HOURS } from '../auth.policy';
 import {
   ChangePasswordDto,
   ConfirmPhoneVerificationDto,
@@ -20,6 +26,11 @@ import {
 } from '../dto/verification.dto';
 import { LoginDto } from '../dto/login.dto';
 import { RegisterDto } from '../dto/register.dto';
+import {
+  RECOVERY_PROOF_QUESTION,
+  recoveryProofFor,
+  recoveryProofMatches,
+} from '../recovery-proof';
 import { AuthAuditService } from './auth-audit.service';
 import { LoginThrottleService } from './login-throttle.service';
 import { PasswordConfirmationService } from './password-confirmation.service';
@@ -27,6 +38,9 @@ import { PasswordHasher } from './password-hasher.service';
 import { SessionOrigin, SessionsService } from './sessions.service';
 import { isUsernameUniqueViolation, UsernameService } from './username.service';
 import { invalidCodeError, VerificationService } from './verification.service';
+
+const recoveryHoldEnd = () =>
+  new Date(Date.now() + SUPPLIER_RECOVERY_HOLD_HOURS * 3_600_000);
 
 @Injectable()
 export class AuthService {
@@ -40,6 +54,7 @@ export class AuthService {
     private readonly passwordConfirmation: PasswordConfirmationService,
     private readonly audit: AuthAuditService,
     private readonly usernames: UsernameService,
+    private readonly push: PushService,
   ) {}
 
   async requestPhoneVerification(dto: RequestPhoneVerificationDto) {
@@ -112,7 +127,16 @@ export class AuthService {
   async resetPassword(dto: ResetPasswordDto, origin: SessionOrigin = {}) {
     const user = await this.prisma.user.findUnique({
       where: { phone: dto.phone },
-      select: { id: true, isActive: true },
+      select: {
+        id: true,
+        isActive: true,
+        role: true,
+        phone: true,
+        payoutMsisdn: true,
+        email: true,
+        username: true,
+        pushToken: true,
+      },
     });
 
     if (!user || !user.isActive) {
@@ -126,8 +150,10 @@ export class AuthService {
       userId: user.id,
       code: dto.code,
       purpose: VerificationPurpose.PASSWORD_RESET,
+      refuse: () => this.refuseWithoutProof(user, dto.proof),
     });
 
+    const proof = recoveryProofFor(user);
     const passwordHash = await this.passwords.hash(dto.newPassword);
 
     await this.prisma.$transaction([
@@ -135,8 +161,15 @@ export class AuthService {
         where: { id: user.id },
         // Quem recupera a conta por código recebe-a limpa do que outra pessoa
         // lá possa ter posto: o recebimento volta ao telefone da conta, e o
-        // token de push sai com as sessões.
-        data: { passwordHash, payoutMsisdn: null, pushToken: null },
+        // token de push sai com as sessões. Um fornecedor que provou saber o
+        // número de recebimento fica com ele, e os pagamentos esperam umas
+        // horas: é o tempo que o dono tem para avisar, se não foi ele.
+        data: {
+          passwordHash,
+          pushToken: null,
+          ...(proof === 'PAYOUT_NUMBER' ? {} : { payoutMsisdn: null }),
+          ...(proof ? { payoutsHeldUntil: recoveryHoldEnd() } : {}),
+        },
       }),
       this.prisma.authSession.updateMany({
         where: { userId: user.id, revokedAt: null },
@@ -145,11 +178,58 @@ export class AuthService {
     ]);
 
     await this.audit.passwordReset(user.id, origin);
+    this.warnPreviousDevice(user.pushToken);
 
     return {
       message:
         'Password redefinida com sucesso. As sessões activas foram revogadas.',
     };
+  }
+
+  /** Um fornecedor recupera com o código e com a prova; um cliente só com o código. */
+  private refuseWithoutProof(
+    user: Parameters<typeof recoveryProofFor>[0],
+    answer: string | undefined,
+  ): { error: Error; wrongAnswer: boolean } | null {
+    const kind = recoveryProofFor(user);
+    if (!kind) return null;
+
+    if (!answer?.trim()) {
+      return {
+        wrongAnswer: false,
+        error: new ApiException(
+          ErrorCode.AUTH_RECOVERY_PROOF_REQUIRED,
+          RECOVERY_PROOF_QUESTION[kind],
+          HttpStatus.FORBIDDEN,
+          { proof: kind },
+        ),
+      };
+    }
+
+    return recoveryProofMatches(user, kind, answer)
+      ? null
+      : {
+          wrongAnswer: true,
+          error: new ApiException(
+            ErrorCode.AUTH_RECOVERY_PROOF_WRONG,
+            'Esse dado não corresponde ao que está na conta.',
+            HttpStatus.FORBIDDEN,
+            { proof: kind },
+          ),
+        };
+  }
+
+  /** O telemóvel que tinha a conta aberta fica a saber que a perdeu. */
+  private warnPreviousDevice(pushToken: string | null): void {
+    if (!pushToken) return;
+    void this.push
+      .send({
+        to: pushToken,
+        title: 'Palavra-passe alterada',
+        body: 'A palavra-passe da sua conta Zuno foi recuperada por SMS. Se não foi você, contacte-nos já.',
+        data: { type: 'password_reset' },
+      })
+      .catch(() => {});
   }
 
   /**

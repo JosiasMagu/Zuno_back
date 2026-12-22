@@ -49,6 +49,10 @@ process.env.NODE_ENV = 'test';
 // produção a suite demorava vários minutos a mais.
 process.env.PASSWORD_HASH_ROUNDS = '4';
 
+// Cada teste cria um cliente novo, que teria sempre o desconto da primeira
+// reserva. O welcome-offer.e2e-spec liga-o para o testar.
+process.env.WELCOME_OFFER_ENABLED = 'false';
+
 if (!process.env.JWT_ACCESS_SECRET) {
   process.env.JWT_ACCESS_SECRET = 'e2e-test-access-secret';
 }

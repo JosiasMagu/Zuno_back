@@ -9,6 +9,15 @@ import { AuditAction } from '@prisma/client';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { CloudinaryService } from '../../../shared/cloudinary/cloudinary.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import { assertPayoutsNotHeld } from '../../../shared/payouts/payout-hold';
+import {
+  WELCOME_DISCOUNT_MAX,
+  WELCOME_DISCOUNT_PERCENT,
+} from '../../../shared/constants/policy';
+import {
+  hasWelcomeOffer,
+  welcomeOfferEnabled,
+} from '../../../shared/promotions/welcome-offer';
 import { PushService } from '../../../shared/push/push.service';
 import { PasswordConfirmationService } from '../../auth/services/password-confirmation.service';
 import { SessionsService } from '../../auth/services/sessions.service';
@@ -52,6 +61,23 @@ export class UsersService {
     return {
       message: 'Perfil obtido com sucesso.',
       data: UserPresenter.toMe(user),
+    };
+  }
+
+  /**
+   * O desconto da primeira reserva: se ainda está por usar e quanto vale. Sem
+   * conta, diz só se a promoção está ligada.
+   */
+  async getWelcomeOffer(userId?: string) {
+    return {
+      message: 'Desconto de boas-vindas obtido com sucesso.',
+      data: {
+        eligible: userId
+          ? await hasWelcomeOffer(this.prisma, userId)
+          : welcomeOfferEnabled(),
+        percent: WELCOME_DISCOUNT_PERCENT,
+        maxAmount: WELCOME_DISCOUNT_MAX,
+      },
     };
   }
 
@@ -184,6 +210,8 @@ export class UsersService {
       where: { id: userId },
     });
     const message = 'Número de recebimento actualizado.';
+
+    assertPayoutsNotHeld(account, 'o número de recebimento muda');
 
     if (account.payoutMsisdn === dto.payoutMsisdn) {
       return { message, data: UserPresenter.toMe(account) };

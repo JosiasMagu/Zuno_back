@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -16,9 +17,17 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { UserRole } from '@prisma/client';
 
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
+import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../../auth/guards/roles.guard';
+import {
+  OpenConversationAsAdminDto,
+  ReportConversationDto,
+  ResolveConversationReportDto,
+} from '../dto/chat-moderation.dto';
 import {
   FindConversationsQueryDto,
   FindMessagesQueryDto,
@@ -27,6 +36,7 @@ import {
 } from '../dto/chat.dto';
 import { ChatGateway } from '../gateways/chat.gateway';
 import { ChatPresenter } from '../presenters/chat.presenter';
+import { ChatModerationService } from '../services/chat-moderation.service';
 import { ChatService } from '../services/chat.service';
 
 @ApiTags('Chat')
@@ -36,6 +46,7 @@ import { ChatService } from '../services/chat.service';
 export class ChatController {
   constructor(
     private readonly chatService: ChatService,
+    private readonly moderation: ChatModerationService,
     private readonly gateway: ChatGateway,
   ) {}
 
@@ -140,6 +151,73 @@ export class ChatController {
       message: 'Mensagem enviada com sucesso.',
       data: formatted,
     };
+  }
+
+  // Denunciar, e a leitura pela equipa Zuno
+
+  @Post('conversations/:id/report')
+  @Throttle({ global: { ttl: 60_000, limit: 10 } })
+  @ApiOperation({
+    summary: 'Denunciar uma conversa',
+    description:
+      'Uma das pontas pede à equipa Zuno que veja a conversa. Enquanto a denúncia está em aberto, um admin pode lê-la.',
+  })
+  @ApiParam({ name: 'id', description: 'ID da conversa' })
+  @ApiBody({ type: ReportConversationDto })
+  @ApiResponse({ status: 201, description: 'Denúncia enviada.' })
+  @ApiResponse({ status: 403, description: 'Sem acesso a esta conversa.' })
+  reportConversation(
+    @CurrentUser() user: { id: string },
+    @Param('id') id: string,
+    @Body() dto: ReportConversationDto,
+  ) {
+    return this.moderation.report(user.id, id, dto);
+  }
+
+  @Get('admin/cases')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({
+    summary: 'Conversas com casos em aberto (admin)',
+    description:
+      'As que têm uma denúncia, uma disputa ou uma emergência por resolver. Não devolve mensagens.',
+  })
+  findModerationCases() {
+    return this.moderation.findCases();
+  }
+
+  @Post('admin/conversations/:id/open')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({
+    summary: 'Ler uma conversa com um caso em aberto (admin)',
+    description:
+      'Exige o motivo, que fica em auditoria. Sem denúncia, disputa ou emergência em aberto devolve 403.',
+  })
+  @ApiParam({ name: 'id', description: 'ID da conversa' })
+  @ApiBody({ type: OpenConversationAsAdminDto })
+  @ApiResponse({ status: 201, description: 'Conversa aberta.' })
+  @ApiResponse({ status: 403, description: 'Sem caso em aberto.' })
+  openConversationAsAdmin(
+    @CurrentUser() user: { id: string },
+    @Param('id') id: string,
+    @Body() dto: OpenConversationAsAdminDto,
+  ) {
+    return this.moderation.openAsAdmin(user.id, id, dto);
+  }
+
+  @Patch('admin/reports/:id/resolve')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Resolver uma denúncia (admin)' })
+  @ApiParam({ name: 'id', description: 'ID da denúncia' })
+  @ApiBody({ type: ResolveConversationReportDto })
+  resolveConversationReport(
+    @CurrentUser() user: { id: string },
+    @Param('id') id: string,
+    @Body() dto: ResolveConversationReportDto,
+  ) {
+    return this.moderation.resolveReport(user.id, id, dto);
   }
 
   // Contar mensagens não lidas

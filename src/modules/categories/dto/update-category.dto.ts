@@ -3,13 +3,15 @@ import { CategoryKind } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
-  IsEnum,
+  IsIn,
   IsString,
   IsUUID,
   MaxLength,
   MinLength,
   ValidateIf,
 } from 'class-validator';
+
+import { CATEGORY_KIND_MESSAGE, SINGLE_CATEGORY_KINDS } from './category-kinds';
 
 const trimmed = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -67,7 +69,7 @@ export class UpdateCategoryDto {
       'Para que serve a categoria. Só muda se couber no que ela já tem: anúncios, subcategorias e a categoria pai.',
   })
   @ValidateIf(wasSent)
-  @IsEnum(CategoryKind)
+  @IsIn(SINGLE_CATEGORY_KINDS, { message: CATEGORY_KIND_MESSAGE })
   kind?: CategoryKind;
 
   @ApiPropertyOptional({

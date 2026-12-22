@@ -134,6 +134,7 @@ const RESOLUTION_PAYMENT_SELECT = {
   totalCharged: true,
   rentalAmount: true,
   platformFee: true,
+  discountAmount: true,
   depositAmount: true,
   ownerPayout: true,
   clientId: true,
@@ -1692,9 +1693,12 @@ export class DisputesService {
 
   /**
    * Como se reparte um pagamento em disputa numa resolução parcial. A
-   * percentagem aplica-se só ao rental e a taxa fica com a plataforma. O
-   * depósito não entra na repartição: num aluguer continua retido até o
-   * equipamento voltar. As três parcelas e o depósito somam o que foi cobrado.
+   * percentagem aplica-se só ao rental. Ao cliente devolve-se essa parte do
+   * que ele pagou, já sem o desconto de boas-vindas; o provider perde-a do
+   * preço inteiro, porque o desconto não é dele; a taxa fica com a
+   * plataforma. O depósito não entra na repartição: num aluguer continua
+   * retido até o equipamento voltar. As três parcelas e o depósito somam o
+   * que foi cobrado.
    */
   private splitRental(
     payment: ResolutionPayment,
@@ -1702,10 +1706,17 @@ export class DisputesService {
   ): RentalSplit {
     const rentalAmount = Number(payment.rentalAmount);
     const depositAmount = roundMoney(Number(payment.depositAmount ?? 0));
-    const refundAmount = percentOf(rentalAmount, refundPercent);
+    const rentalPaid = roundMoney(
+      rentalAmount - Number(payment.discountAmount),
+    );
+    const refundAmount = percentOf(rentalPaid, refundPercent);
     const providerPayout = Math.max(
       0,
-      roundMoney(rentalAmount - refundAmount - Number(payment.platformFee)),
+      roundMoney(
+        rentalAmount -
+          percentOf(rentalAmount, refundPercent) -
+          Number(payment.platformFee),
+      ),
     );
     const platformRetained = roundMoney(
       Number(payment.totalCharged) -

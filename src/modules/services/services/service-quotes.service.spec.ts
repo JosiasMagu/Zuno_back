@@ -20,6 +20,15 @@ import { PrismaService } from '../../../shared/db/prisma.service';
 import { ServiceBookingNotifier } from './service-booking-notifier.service';
 import { ServiceQuotesService } from './service-quotes.service';
 
+// O desconto de boas-vindas tem testes próprios; aqui ninguém o tem.
+jest.mock('../../../shared/promotions/welcome-offer', () => ({
+  applyWelcomeOffer: (
+    _tx: unknown,
+    _clientId: string,
+    price: { totalAmount: number },
+  ) => Promise.resolve({ discountAmount: 0, totalAmount: price.totalAmount }),
+}));
+
 const CLIENT_ID = 'client-uuid';
 const PROVIDER_ID = 'provider-uuid';
 const SERVICE_ID = 'service-uuid';
@@ -79,7 +88,7 @@ const makePrisma = () => ({
 });
 
 const audit = { record: jest.fn() };
-const notifier = { quoteAccepted: jest.fn() };
+const notifier = { quoteAccepted: jest.fn(), quoteReceived: jest.fn() };
 
 const PREFERRED_DATE = new Date('2030-06-10T08:00:00.000Z');
 
@@ -382,7 +391,7 @@ describe('ServiceQuotesService', () => {
             status: ServiceBookingStatus.PENDING,
             serviceAmount: 5000,
             platformFee: 500, // 10% de 5000
-            totalAmount: 5500,
+            totalAmount: 5000, // a comissão sai da parte do prestador
           }),
         }),
       );

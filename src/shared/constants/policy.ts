@@ -32,6 +32,15 @@ export const BOOKING_PAYMENT_CUTOFF_HOURS_BEFORE_START = 2;
 /** Horas que qualquer reserva tem para ser paga, mesmo quando é feita em cima do início. */
 export const BOOKING_PAYMENT_MIN_WINDOW_HOURS = 2;
 
+/**
+ * Desconto de boas-vindas: uma percentagem da primeira reserva paga de cada
+ * cliente (aluguer, estadia ou serviço, sem o depósito), até um tecto. É a
+ * Zuno que o paga, da sua comissão, por isso a percentagem tem de ficar
+ * abaixo de PLATFORM_FEE_PERCENT.
+ */
+export const WELCOME_DISCOUNT_PERCENT = 5;
+export const WELCOME_DISCOUNT_MAX = 500;
+
 /** Duração máxima de uma reserva, em dias. */
 export const BOOKING_MAX_DAYS = 90;
 
@@ -124,7 +133,7 @@ export function percentOf(amount: number, percent: number): number {
 /**
  * Tectos dos valores de um anúncio. Ficam muito acima de qualquer aluguer
  * real. Existem para o total de uma reserva (preço por dia vezes
- * BOOKING_MAX_DAYS, mais a taxa e o depósito) caber sempre nas colunas da
+ * BOOKING_MAX_DAYS, mais o depósito) caber sempre nas colunas da
  * base, em vez de rebentar com um erro 500.
  */
 export const MAX_LISTING_PRICE = 10_000_000;
@@ -216,3 +225,24 @@ export const MAX_MIN_LEASE_MONTHS = 60;
 
 /** Dias que o calendário de disponibilidade mostra de uma vez. */
 export const AVAILABILITY_MAX_RANGE_DAYS = 366;
+
+/**
+ * Visitas a casas para arrendar. O cliente paga a taxa ao pedir; ela fica
+ * retida até à visita e só então fica para a Zuno.
+ */
+export const VISIT_FEE = 50;
+/** Horas que o cliente tem para pagar a taxa depois de pedir a visita. */
+export const VISIT_PAYMENT_WINDOW_HOURS = 24;
+/** A taxa tem de estar paga pelo menos esta antecedência antes da hora. */
+export const VISIT_PAYMENT_CUTOFF_HOURS = 1;
+/** Antecedência mínima e máxima de uma visita. */
+export const VISIT_MIN_LEAD_HOURS = 3;
+export const VISIT_MAX_DAYS_AHEAD = 30;
+/** Horas de Moçambique em que uma visita pode começar: [início, fim). */
+export const VISIT_FIRST_HOUR = 7;
+export const VISIT_LAST_HOUR = 19;
+/**
+ * Depois da hora da visita, o cliente tem este prazo para dizer que o dono
+ * não apareceu. Passado o prazo, a visita conta como feita.
+ */
+export const VISIT_REPORT_WINDOW_HOURS = 24;

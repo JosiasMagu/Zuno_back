@@ -32,3 +32,9 @@ export const VERIFICATION_CODE_MAX_SENDS = 5;
 
 /** Códigos errados por conta e por fim, dentro da janela, antes de recusar mais. */
 export const VERIFICATION_CODE_MAX_WRONG_ATTEMPTS = 5;
+
+/**
+ * Horas em que os pagamentos para um fornecedor esperam, e o número de
+ * recebimento não muda, depois de a conta ter sido recuperada.
+ */
+export const SUPPLIER_RECOVERY_HOLD_HOURS = 48;

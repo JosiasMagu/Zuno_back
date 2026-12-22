@@ -16,6 +16,7 @@ import {
   ProviderOperationStatus,
   ServiceBookingStatus,
   UserRole,
+  VisitStatus,
 } from '@prisma/client';
 
 import { ApiErrors } from '../../../common/exceptions/api.exception';
@@ -33,6 +34,7 @@ import {
 import { OPEN_DISPUTE_SELECT } from '../../../shared/disputes/open-disputes';
 import { paymentDeadline } from '../../bookings/booking-deadlines';
 import { stayPaymentDeadline } from '../../stays/stay-rules';
+import { visitPaymentDeadline } from '../../visits/visit-rules';
 import { assertNotPartyToPayment } from '../money-controls';
 import { PaymentPresenter } from '../presenters/payment.presenter';
 import { LedgerService } from './ledger.service';
@@ -52,9 +54,11 @@ const VOIDABLE_SELECT = {
   bookingId: true,
   serviceBookingId: true,
   stayId: true,
+  visitId: true,
   booking: { select: { status: true, startDate: true } },
   serviceBooking: { select: { status: true } },
   stay: { select: { status: true, checkInAt: true } },
+  visit: { select: { status: true, scheduledFor: true } },
   disputes: OPEN_DISPUTE_SELECT,
 } satisfies Prisma.PaymentSelect;
 
@@ -249,6 +253,18 @@ export class HoldVoidService {
         data: { expiresAt: stayPaymentDeadline(now, payment.stay.checkInAt) },
       });
     }
+
+    // A visita volta a estar por pagar; se o prazo já não chega, o
+    // scheduler expira-a.
+    if (payment.visitId && payment.visit) {
+      await tx.propertyVisit.update({
+        where: { id: payment.visitId },
+        data: {
+          status: VisitStatus.AWAITING_PAYMENT,
+          expiresAt: visitPaymentDeadline(now, payment.visit.scheduledFor),
+        },
+      });
+    }
   }
 
   private assertVoidable(payment: VoidablePayment, adminId: string) {
@@ -279,11 +295,13 @@ export class HoldVoidService {
       );
     }
 
-    const stillWaiting = payment.stay
-      ? payment.stay.status === BookingStatus.CONFIRMED
-      : payment.booking
-        ? payment.booking.status === BookingStatus.CONFIRMED
-        : payment.serviceBooking?.status === ServiceBookingStatus.PENDING;
+    const stillWaiting = payment.visit
+      ? payment.visit.status === VisitStatus.REQUESTED
+      : payment.stay
+        ? payment.stay.status === BookingStatus.CONFIRMED
+        : payment.booking
+          ? payment.booking.status === BookingStatus.CONFIRMED
+          : payment.serviceBooking?.status === ServiceBookingStatus.PENDING;
     if (!stillWaiting) {
       throw new BadRequestException(
         'A reserva deste pagamento já avançou ou foi fechada. A confirmação já não se anula.',

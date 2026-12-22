@@ -33,6 +33,7 @@ const TABLES_IN_TRUNCATE_ORDER = [
   'LedgerEntry',
   'Payout',
   'Payment',
+  'PropertyVisit',
   'ProviderStrike',
   'Stay',
   'PropertyPhoto',

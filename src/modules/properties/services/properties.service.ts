@@ -31,6 +31,7 @@ import {
   resolveStayNights,
   staysOccupying,
 } from '../../stays/stay-rules';
+import { ADDRESS_VISIBLE_VISIT_STATUSES } from '../../visits/visit-rules';
 import { AvailabilityQueryDto } from '../dto/availability-query.dto';
 import { CreatePropertyDto } from '../dto/create-property.dto';
 import { FindMyPropertiesQueryDto } from '../dto/find-my-properties-query.dto';
@@ -244,7 +245,9 @@ export class PropertiesService {
 
     const seesAddress =
       manages ||
-      (viewer !== null && (await this.hasConfirmedStay(viewer.id, id)));
+      (viewer !== null &&
+        ((await this.hasConfirmedStay(viewer.id, id)) ||
+          (await this.hasConfirmedVisit(viewer.id, id))));
 
     return {
       message: 'Imóvel obtido com sucesso.',
@@ -910,6 +913,23 @@ export class PropertiesService {
     });
 
     return stay !== null;
+  }
+
+  /** O dono confirmou uma visita deste cliente à casa. */
+  private async hasConfirmedVisit(
+    clientId: string,
+    propertyId: string,
+  ): Promise<boolean> {
+    const visit = await this.prisma.propertyVisit.findFirst({
+      where: {
+        propertyId,
+        clientId,
+        status: { in: ADDRESS_VISIBLE_VISIT_STATUSES },
+      },
+      select: { id: true },
+    });
+
+    return visit !== null;
   }
 
   /**

@@ -8,6 +8,8 @@ type ReviewEntity = {
   authorRole: string;
   rating: number;
   comment: string | null;
+  reply?: string | null;
+  repliedAt?: Date | null;
   createdAt: Date;
   author: {
     id: string;
@@ -26,6 +28,8 @@ export class ReviewPresenter {
       authorRole: review.authorRole,
       rating: review.rating,
       comment: review.comment ?? null,
+      reply: review.reply ?? null,
+      repliedAt: review.repliedAt ?? null,
       createdAt: review.createdAt,
       author: {
         id: review.author.id,

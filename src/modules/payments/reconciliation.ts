@@ -3,6 +3,7 @@ import {
   DepositStatus,
   PaymentStatus,
   ServiceBookingStatus,
+  VisitStatus,
 } from '@prisma/client';
 
 /** O que pode não bater certo num pagamento. */
@@ -37,6 +38,7 @@ export interface PaymentSnapshot {
   serviceBookingStatus: ServiceBookingStatus | null;
   /** Uma estadia segue os mesmos estados de um aluguer. */
   stayStatus?: BookingStatus | null;
+  visitStatus?: VisitStatus | null;
   ledger: {
     inflow: number;
     outflowToClient: number;
@@ -91,6 +93,28 @@ const SERVICE_BOOKING_STATES: Record<PaymentStatus, ServiceBookingStatus[]> = {
     ServiceBookingStatus.CANCELLED,
     ServiceBookingStatus.EXPIRED,
   ],
+};
+
+/**
+ * A taxa de visita: retida enquanto a visita está em curso, toda para a Zuno
+ * quando acontece (ou o cliente cancela depois de marcada), devolvida por
+ * inteiro nos outros desfechos.
+ */
+const VISIT_STATES: Record<PaymentStatus, VisitStatus[]> = {
+  [PaymentStatus.PENDING]: [VisitStatus.AWAITING_PAYMENT],
+  [PaymentStatus.HELD]: [
+    VisitStatus.REQUESTED,
+    VisitStatus.CONFIRMED,
+    VisitStatus.NO_SHOW_REPORTED,
+  ],
+  [PaymentStatus.RELEASED]: [VisitStatus.COMPLETED, VisitStatus.CANCELLED],
+  [PaymentStatus.REFUNDED]: [
+    VisitStatus.DECLINED,
+    VisitStatus.CANCELLED,
+    VisitStatus.EXPIRED,
+  ],
+  [PaymentStatus.PARTIALLY_REFUNDED]: [],
+  [PaymentStatus.FAILED]: [VisitStatus.CANCELLED, VisitStatus.EXPIRED],
 };
 
 /** Compara dinheiro em cêntimos, para não tropeçar em casas decimais. */
@@ -176,7 +200,24 @@ function checkPayouts(
 function checkReservation(
   payment: PaymentSnapshot,
 ): [ReconciliationCheck, string][] {
-  const { bookingStatus, serviceBookingStatus, stayStatus, status } = payment;
+  const {
+    bookingStatus,
+    serviceBookingStatus,
+    stayStatus,
+    visitStatus,
+    status,
+  } = payment;
+
+  if (visitStatus) {
+    return VISIT_STATES[status].includes(visitStatus)
+      ? []
+      : [
+          [
+            ReconciliationCheck.RESERVATION_STATE_MISMATCH,
+            `A visita está ${visitStatus} com o pagamento ${status}.`,
+          ],
+        ];
+  }
 
   if (stayStatus) {
     return BOOKING_STATES[status].includes(stayStatus)

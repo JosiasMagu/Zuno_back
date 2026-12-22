@@ -6,11 +6,13 @@ type PaymentListEntity = {
   bookingId: string | null;
   serviceBookingId?: string | null;
   stayId?: string | null;
+  visitId?: string | null;
   clientId: string;
   ownerId: string;
   rentalAmount: unknown;
   depositAmount: unknown;
   platformFee: unknown;
+  discountAmount: unknown;
   totalCharged: unknown;
   ownerPayout: unknown;
   currency: string;
@@ -45,6 +47,12 @@ type PaymentListEntity = {
     checkIn: Date;
     checkOut: Date;
     status: string;
+  } | null;
+  visit?: {
+    id: string;
+    scheduledFor: Date;
+    status: string;
+    property?: { title: string };
   } | null;
   client?: {
     id: string;
@@ -86,9 +94,11 @@ export class PaymentPresenter {
       bookingId: payment.bookingId,
       serviceBookingId: payment.serviceBookingId ?? null,
       stayId: payment.stayId ?? null,
+      visitId: payment.visitId ?? null,
       rentalAmount: Number(payment.rentalAmount),
       depositAmount: Number(payment.depositAmount),
       platformFee: Number(payment.platformFee),
+      discountAmount: Number(payment.discountAmount),
       totalCharged: Number(payment.totalCharged),
       ownerPayout: toNumber(payment.ownerPayout),
       currency: payment.currency,
@@ -129,6 +139,14 @@ export class PaymentPresenter {
             status: payment.stay.status,
           }
         : null,
+      visit: payment.visit
+        ? {
+            id: payment.visit.id,
+            scheduledFor: payment.visit.scheduledFor,
+            status: payment.visit.status,
+            propertyTitle: payment.visit.property?.title ?? null,
+          }
+        : null,
       client: payment.client
         ? {
             id: payment.client.id,
@@ -157,10 +175,14 @@ export class PaymentPresenter {
       booking: { expiresAt: Date | null } | null;
       serviceBooking: { expiresAt: Date | null } | null;
       stay?: { expiresAt: Date | null } | null;
+      visit?: { expiresAt: Date | null } | null;
     },
   ) {
     const reservation =
-      payment.booking ?? payment.serviceBooking ?? payment.stay;
+      payment.booking ??
+      payment.serviceBooking ??
+      payment.stay ??
+      payment.visit;
 
     return {
       ...PaymentPresenter.toListItem(payment),
@@ -183,10 +205,14 @@ export class PaymentPresenter {
     booking: { id: string; expiresAt: Date | null } | null;
     serviceBooking: { id: string; expiresAt: Date | null } | null;
     stay?: { id: string; expiresAt: Date | null } | null;
+    visit?: { id: string; expiresAt: Date | null } | null;
     client: { id: string; name: string; phone: string };
   }) {
     const reservation =
-      payment.booking ?? payment.serviceBooking ?? payment.stay;
+      payment.booking ??
+      payment.serviceBooking ??
+      payment.stay ??
+      payment.visit;
 
     return {
       id: payment.id,
@@ -199,6 +225,7 @@ export class PaymentPresenter {
       bookingId: payment.booking?.id ?? null,
       serviceBookingId: payment.serviceBooking?.id ?? null,
       stayId: payment.stay?.id ?? null,
+      visitId: payment.visit?.id ?? null,
       client: {
         id: payment.client.id,
         name: payment.client.name,

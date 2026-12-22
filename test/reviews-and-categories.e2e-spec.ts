@@ -371,14 +371,22 @@ describe('Reviews and categories E2E', () => {
     it('saves the name and the kind together, as the admin panel sends them', async () => {
       const response = await admin().patch(`/categories/${CONSTRUCTION().id}`, {
         name: 'Construção civil',
-        kind: 'BOTH',
+        kind: 'SERVICE',
       });
 
       expect(response.status).toBe(200);
       expect(response.body.data).toMatchObject({
         name: 'Construção civil',
+        kind: 'SERVICE',
+      });
+    });
+
+    it('returns 400 for a category shared by equipment and services', async () => {
+      const response = await admin().patch(`/categories/${CONSTRUCTION().id}`, {
         kind: 'BOTH',
       });
+
+      expect(response.status).toBe(400);
     });
 
     it('returns 400 when the kind would leave out the listings the category has', async () => {

@@ -13,7 +13,10 @@ import {
 
 import { AuditService } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import { ServiceBookingNotifier } from './service-booking-notifier.service';
 import { ServiceRequestsService } from './service-requests.service';
+
+const notifier = { requestReceived: jest.fn() };
 
 const CLIENT_ID = 'client-uuid';
 const PROVIDER_ID = 'provider-uuid';
@@ -86,6 +89,7 @@ describe('ServiceRequestsService', () => {
         ServiceRequestsService,
         { provide: PrismaService, useValue: prisma },
         { provide: AuditService, useValue: audit },
+        { provide: ServiceBookingNotifier, useValue: notifier },
       ],
     }).compile();
     service = module.get(ServiceRequestsService);

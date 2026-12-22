@@ -329,7 +329,7 @@ describe('Payment declaration E2E', () => {
       const booking = await readBooking(first.bookingId);
       expect(queue[1]).toMatchObject({
         id: first.paymentId,
-        totalCharged: 9950,
+        totalCharged: 9500,
         declaredReference: 'CHK7H3ABCD',
         declaredPayerMsisdn: PAYER,
         confirmBy: booking.expiresAt?.toISOString(),

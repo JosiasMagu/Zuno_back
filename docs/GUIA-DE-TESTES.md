@@ -83,8 +83,8 @@ ponta com verificação financeira em cada checkpoint.
 ### 1.3 Carlos reserva (3 dias)
 7. Carlos → detalhe do equipamento → reservar 3 dias (começa daqui a ~4 dias —
    importante para testar o cancelamento grátis depois).
-8. ✅ Resumo mostra: rental 1500, depósito 1000, taxa 150, **total 2650**.
-9. ✅ BD: `SELECT status, "rentalAmount", "totalAmount" FROM "Booking" ORDER BY "createdAt" DESC LIMIT 1;` → PENDING, 1500, 2650.
+8. ✅ Resumo mostra: rental 1500, depósito 1000, **total 2500** (a comissão de 150 sai da parte da Paula e não aparece ao cliente).
+9. ✅ BD: `SELECT status, "rentalAmount", "totalAmount" FROM "Booking" ORDER BY "createdAt" DESC LIMIT 1;` → PENDING, 1500, 2500.
 
 ### 1.4 Paula confirma
 10. Paula → pedidos recebidos → confirmar.
@@ -97,7 +97,7 @@ ponta com verificação financeira em cada checkpoint.
 15. ✅ BD — o dinheiro ENTROU no ledger:
 ```sql
 SELECT direction, party, amount, reason FROM "LedgerEntry" ORDER BY "createdAt";
--- Esperado: 1 linha INFLOW CLIENT 2650
+-- Esperado: 1 linha INFLOW CLIENT 2500
 SELECT status, "depositStatus" FROM "Payment" ORDER BY "createdAt" DESC LIMIT 1;
 -- Esperado: HELD, HELD
 ```
@@ -109,7 +109,7 @@ SELECT status, "depositStatus" FROM "Payment" ORDER BY "createdAt" DESC LIMIT 1;
 18. ✅ BD — o rental saiu, o depósito ficou:
 ```sql
 SELECT direction, party, amount FROM "LedgerEntry" ORDER BY "createdAt";
--- Esperado agora: INFLOW CLIENT 2650 | OUTFLOW PROVIDER 1350 | OUTFLOW PLATFORM 300
+-- Esperado agora: INFLOW CLIENT 2500 | OUTFLOW PROVIDER 1350 | OUTFLOW PLATFORM 150
 -- Saldo do escrow = 1000 (exactamente o depósito)
 SELECT kind, amount, status, msisdn FROM "Payout";
 -- Esperado: PROVIDER_PAYOUT 1350 PENDING
@@ -140,7 +140,7 @@ SELECT p."receiptNumber",
        SUM(CASE WHEN l.direction='OUTFLOW' THEN l.amount ELSE 0 END) AS saiu
 FROM "Payment" p JOIN "LedgerEntry" l ON l."paymentId" = p.id
 GROUP BY p.id;
--- entrou = saiu = 2650. Se alguma vez saiu > entrou, é bug CRÍTICO.
+-- entrou = saiu = 2500. Se alguma vez saiu > entrou, é bug CRÍTICO.
 ```
 
 ### 1.9 Reviews
@@ -156,21 +156,21 @@ Repete a preparação (nova reserva paga e HELD) antes de cada cenário.
 
 ### 2.1 Cancelamento grátis (cliente, >48h antes)
 - Carlos cancela uma reserva paga que começa daqui a 4 dias.
-- ✅ Diálogo NÃO avisa retenção. Payment → REFUNDED, refundAmount 2650.
-- ✅ Ledger: OUTFLOW CLIENT 2650. Payout CLIENT_REFUND criado.
+- ✅ Diálogo NÃO avisa retenção. Payment → REFUNDED, refundAmount 2500.
+- ✅ Ledger: OUTFLOW CLIENT 2500. Payout CLIENT_REFUND criado.
 - ✅ As datas da reserva voltam a aparecer livres no catálogo.
 
 ### 2.2 Cancelamento tardio (cliente, <48h antes)
 - Cria reserva a começar **amanhã**, paga, e cancela.
 - ✅ Diálogo AVISA a retenção de 30%.
-- ✅ Payment → PARTIALLY_REFUNDED; refundAmount = 2650 − 450 = **2200**;
+- ✅ Payment → PARTIALLY_REFUNDED; refundAmount = 2500 − 450 = **2050**;
   ledger com 3 saídas (cliente 2200, provider 405, plataforma 45) + depósito
   incluído no reembolso do cliente. Payouts: CLIENT_REFUND + PROVIDER_PAYOUT.
 - ✅ Reconciliação (query 1.8/26) continua a bater certo.
 
 ### 2.3 Cancelamento pelo provider + strikes
 - Paula cancela uma reserva confirmada e paga.
-- ✅ Carlos recebe reembolso TOTAL (incluindo a taxa).
+- ✅ Carlos recebe reembolso TOTAL (tudo o que pagou).
 - ✅ BD: `SELECT * FROM "ProviderStrike";` → 1 strike.
 - Repete mais 2 vezes (3 strikes): ✅ `User.listingsSuspendedUntil` preenchido;
   Paula tenta publicar novo equipamento → **403 com mensagem clara**.
@@ -334,7 +334,7 @@ Durante toda a tour, mantém o olho de utilizador exigente:
 - Estados vazios fazem sentido? ("Sem reservas" vs ecrã branco)
 - Todos os erros têm mensagem em português legível? (nunca "Error 500")
 - Loading em todas as ações? Botões desativam durante submit?
-- Valores monetários sempre formatados (MZN 2.650 e não 2650.0000001)?
+- Valores monetários sempre formatados (MZN 2.500 e não 2500.0000001)?
 - Textos consistentes em PT (sem "Available now" perdido)?
 
 ---

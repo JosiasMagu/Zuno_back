@@ -39,6 +39,62 @@ export class ServiceBookingNotifier {
     private readonly push: PushService,
   ) {}
 
+  /** Um pedido novo: o prestador tem de o ver para poder enviar o orçamento. */
+  async requestReceived(requestId: string): Promise<void> {
+    await this.safely(`Aviso do pedido de serviço ${requestId}`, async () => {
+      const request = await this.prisma.serviceRequest.findUnique({
+        where: { id: requestId },
+        select: {
+          isUrgent: true,
+          client: { select: { name: true } },
+          service: {
+            select: {
+              title: true,
+              provider: { select: { name: true, pushToken: true } },
+            },
+          },
+        },
+      });
+      if (!request?.service.provider.pushToken) return;
+
+      await this.push.send({
+        to: request.service.provider.pushToken,
+        title: request.isUrgent
+          ? '⚡ Pedido de serviço urgente'
+          : 'Novo pedido de serviço',
+        body: `${request.client.name} pediu "${request.service.title}". Envie um orçamento.`,
+        data: { type: 'service_request', requestId },
+      });
+    });
+  }
+
+  /** Chegou um orçamento: o cliente aceita ou recusa. */
+  async quoteReceived(quoteId: string): Promise<void> {
+    await this.safely(`Aviso do orçamento ${quoteId}`, async () => {
+      const quote = await this.prisma.serviceQuote.findUnique({
+        where: { id: quoteId },
+        select: {
+          totalAmount: true,
+          provider: { select: { name: true } },
+          request: {
+            select: {
+              client: { select: { pushToken: true } },
+              service: { select: { title: true } },
+            },
+          },
+        },
+      });
+      if (!quote?.request.client.pushToken) return;
+
+      await this.push.send({
+        to: quote.request.client.pushToken,
+        title: 'Recebeu um orçamento',
+        body: `${quote.provider.name} pede MZN ${Number(quote.totalAmount)} por "${quote.request.service.title}".`,
+        data: { type: 'service_quote', quoteId },
+      });
+    });
+  }
+
   /** O cliente aceitou o orçamento e o provider fica a saber que tem trabalho. */
   quoteAccepted(bookingId: string): Promise<void> {
     return this.notify(bookingId, ({ client, provider, service }) => [
@@ -115,11 +171,19 @@ export class ServiceBookingNotifier {
     ]);
   }
 
-  private async notify(
+  private async safely(what: string, send: () => Promise<void>) {
+    try {
+      await send();
+    } catch (error) {
+      this.logger.warn(`${what} falhou: ${describeError(error)}`);
+    }
+  }
+
+  private notify(
     bookingId: string,
     compose: (booking: NotifiableBooking) => Notice[],
   ): Promise<void> {
-    try {
+    return this.safely(`Aviso da reserva de serviço ${bookingId}`, async () => {
       const booking = await this.prisma.serviceBooking.findUnique({
         where: { id: bookingId },
         select: {
@@ -144,10 +208,6 @@ export class ServiceBookingNotifier {
             : [],
         ),
       );
-    } catch (error) {
-      this.logger.warn(
-        `Aviso da reserva de serviço ${bookingId} falhou: ${describeError(error)}`,
-      );
-    }
+    });
   }
 }

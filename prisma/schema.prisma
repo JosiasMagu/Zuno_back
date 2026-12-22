@@ -27,6 +27,9 @@ model User {
   pushToken             String?
   payoutMsisdn          String?
   listingsSuspendedUntil DateTime?
+  /// Até quando os pagamentos para esta conta esperam, depois de ela ter sido
+  /// recuperada por SMS.
+  payoutsHeldUntil       DateTime?
   /// A nota da conta como provider: o que os clientes disseram dos alugueres
   /// e dos serviços dela. Na base, as colunas mantêm o nome antigo.
   providerRating        Decimal?  @map("totalRating") @db.Decimal(3, 2)
@@ -60,6 +63,12 @@ model User {
   properties              Property[]
   clientStays             Stay[]             @relation("ClientStays")
   ownerStays              Stay[]             @relation("OwnerStays")
+  reportedEmergencies     StayEmergency[]    @relation("ReportedEmergencies")
+  clientVisits            PropertyVisit[]    @relation("ClientVisits")
+  ownerVisits             PropertyVisit[]    @relation("OwnerVisits")
+  resolvedEmergencies     StayEmergency[]    @relation("ResolvedEmergencies")
+  reportedConversations   ConversationReport[] @relation("ReportedConversations")
+  resolvedConversationReports ConversationReport[] @relation("ResolvedConversationReports")
 
   @@index([role])
   @@index([isActive])
@@ -204,6 +213,8 @@ model Booking {
   rentalAmount       Decimal       @db.Decimal(12, 2)
   depositAmount      Decimal       @db.Decimal(12, 2)
   platformFee        Decimal       @db.Decimal(12, 2)
+  /// Desconto de boas-vindas, já tirado ao total. É a Zuno que o paga.
+  discountAmount     Decimal       @default(0) @db.Decimal(12, 2)
   totalAmount        Decimal       @db.Decimal(12, 2)
   status              BookingStatus @default(PENDING)
   deliveryAddress     String?
@@ -244,11 +255,16 @@ model Payment {
   /// Estadia curta num imóvel. Na estadia, o `rentalAmount` é o valor das
   /// noites mais a limpeza: é o que vai ao dono, menos a taxa.
   stayId            String?       @unique
+  /// Taxa de visita a uma casa para arrendar. Fica toda para a Zuno: o dono
+  /// não recebe nada dela (ownerPayout 0).
+  visitId           String?       @unique
   clientId          String
   ownerId           String
   rentalAmount      Decimal       @db.Decimal(12, 2)
   depositAmount     Decimal       @db.Decimal(12, 2)
   platformFee       Decimal       @db.Decimal(12, 2)
+  /// Desconto de boas-vindas, já tirado ao total. É a Zuno que o paga.
+  discountAmount    Decimal       @default(0) @db.Decimal(12, 2)
   totalCharged      Decimal       @db.Decimal(12, 2)
   ownerPayout       Decimal?      @db.Decimal(12, 2)
   currency          String        @default("MZN")
@@ -286,6 +302,7 @@ model Payment {
   booking        Booking?        @relation(fields: [bookingId], references: [id])
   serviceBooking ServiceBooking? @relation(fields: [serviceBookingId], references: [id])
   stay           Stay?           @relation(fields: [stayId], references: [id])
+  visit          PropertyVisit?  @relation(fields: [visitId], references: [id])
   client         User            @relation("ClientPayments", fields: [clientId], references: [id])
   owner          User            @relation("OwnerPayments", fields: [ownerId], references: [id])
   disputes       Dispute[]
@@ -523,6 +540,9 @@ model Review {
   authorRole       ReviewAuthorRole
   rating           Int
   comment          String?
+  /// A resposta pública de quem foi avaliado (o dono, a uma avaliação de cliente).
+  reply            String?
+  repliedAt        DateTime?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
@@ -563,6 +583,7 @@ model Conversation {
   service   Service?   @relation(fields: [serviceId], references: [id])
   property  Property?  @relation(fields: [propertyId], references: [id])
   messages  Message[]
+  reports   ConversationReport[]
 
   @@unique([clientId, ownerId, equipmentId], where: raw("(\"equipmentId\" IS NOT NULL)"))
   @@unique([clientId, ownerId, serviceId], where: raw("(\"serviceId\" IS NOT NULL)"))
@@ -573,6 +594,29 @@ model Conversation {
   @@index([serviceId])
   @@index([propertyId])
   @@index([clientId, createdAt])
+}
+
+/// Uma conversa denunciada por uma das pontas. Enquanto está por resolver, um
+/// admin pode ler a conversa; fora disso (ou de uma disputa ou emergência
+/// entre as duas pessoas) ninguém da Zuno a abre. Cada leitura fica em
+/// auditoria com o motivo.
+model ConversationReport {
+  id             String           @id @default(uuid())
+  conversationId String
+  reporterId     String
+  reason         ChatReportReason
+  note           String?
+  createdAt      DateTime         @default(now())
+  resolvedAt     DateTime?
+  resolvedById   String?
+  resolution     String?
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  reporter     User         @relation("ReportedConversations", fields: [reporterId], references: [id])
+  resolvedBy   User?        @relation("ResolvedConversationReports", fields: [resolvedById], references: [id])
+
+  @@index([conversationId])
+  @@index([resolvedAt])
 }
 
 model Message {
@@ -710,6 +754,8 @@ model ServiceBooking {
   isUrgent           Boolean              @default(false)
   serviceAmount      Decimal              @db.Decimal(12, 2)
   platformFee        Decimal              @db.Decimal(12, 2)
+  /// Desconto de boas-vindas, já tirado ao total. É a Zuno que o paga.
+  discountAmount     Decimal              @default(0) @db.Decimal(12, 2)
   totalAmount        Decimal              @db.Decimal(12, 2)
   status             ServiceBookingStatus @default(PENDING)
   startedAt          DateTime?
@@ -787,6 +833,7 @@ model Property {
   owner         User            @relation(fields: [ownerId], references: [id])
   photos        PropertyPhoto[]
   stays         Stay[]
+  visits        PropertyVisit[]
   conversations Conversation[]
 
   @@index([ownerId])
@@ -831,6 +878,8 @@ model Stay {
   cleaningFee         Decimal       @db.Decimal(12, 2)
   depositAmount       Decimal       @db.Decimal(12, 2)
   platformFee         Decimal       @db.Decimal(12, 2)
+  /// Desconto de boas-vindas, já tirado ao total. É a Zuno que o paga.
+  discountAmount      Decimal       @default(0) @db.Decimal(12, 2)
   totalAmount         Decimal       @db.Decimal(12, 2)
   status              BookingStatus @default(PENDING)
   clientNote          String?
@@ -840,6 +889,10 @@ model Stay {
   confirmedAt         DateTime?
   checkInConfirmedAt  DateTime?
   checkOutConfirmedAt DateTime?
+  /// O cliente saiu antes do fim. Nesse momento checkOut e checkOutAt passam a
+  /// hoje e agora, e as noites que sobravam voltam a estar livres. As noites
+  /// pagas não se devolvem.
+  leftEarlyAt         DateTime?
   /// Quando as duas partes foram lembradas da entrada, na véspera. Sai uma vez.
   checkInReminderAt   DateTime?
   cancelledAt         DateTime?
@@ -853,6 +906,7 @@ model Stay {
   payment  Payment?
   disputes Dispute[]
   reviews  Review[]
+  emergencies StayEmergency[]
 
   @@index([propertyId, status])
   @@index([clientId])
@@ -1173,6 +1227,28 @@ enum AuditAction {
   STAY_CANCELLED
   STAY_EXPIRED
   STAY_CHECKOUT_CONFIRMED
+  STAY_LEFT_EARLY
+  STAY_EMERGENCY_REPORTED
+  STAY_EMERGENCY_RESOLVED
+  CHAT_REPORTED
+  CHAT_OPENED_BY_ADMIN
+  CHAT_REPORT_RESOLVED
+  VISIT_REQUESTED
+  VISIT_CONFIRMED
+  VISIT_DECLINED
+  VISIT_CANCELLED
+  VISIT_EXPIRED
+  VISIT_COMPLETED
+  VISIT_NO_SHOW_REPORTED
+  VISIT_NO_SHOW_RESOLVED
+}
+
+enum ChatReportReason {
+  /// Pede para pagar ou combinar fora da Zuno.
+  OUTSIDE_PAYMENT
+  SCAM
+  ABUSE
+  OTHER
 }
 
 enum PropertyType {
@@ -1277,4 +1353,97 @@ enum VerificationPurpose {
   PASSWORD_RESET
 }
 
+/// O que correu mal durante uma estadia (botão de emergência do hóspede).
+enum StayEmergencyKind {
+  /// Não consegue entrar: sem chaves, fechadura, ninguém para receber.
+  ACCESS
+  WATER
+  POWER
+  SECURITY
+  DAMAGE
+  HEALTH
+  OTHER
+}
 
+/// Um aviso de emergência do hóspede durante a estadia. Vai ao dono pelo chat
+/// e por notificação, e aos admins, que acompanham até o dono ou um admin o
+/// marcar como resolvido.
+/// Visita a uma casa para arrendar (arrendamento mensal). O cliente propõe o
+/// dia e a hora e paga a taxa de visita; o dono confirma ou recusa. A taxa
+/// fica retida no pagamento até à visita: volta ao cliente se o dono recusar,
+/// cancelar ou não responder a tempo, e fica para a Zuno quando a visita
+/// acontece. A renda e a caução combinam-se e pagam-se fora da Zuno.
+model PropertyVisit {
+  id           String      @id @default(uuid())
+  propertyId   String
+  clientId     String
+  ownerId      String
+  /// Dia e hora propostos pelo cliente.
+  scheduledFor DateTime
+  message      String?
+  status       VisitStatus @default(AWAITING_PAYMENT)
+  /// Taxa no momento do pedido.
+  fee          Decimal     @db.Decimal(12, 2)
+  /// Prazo para pagar a taxa. Null depois de paga.
+  expiresAt    DateTime?
+  confirmedAt  DateTime?
+  declineReason String?
+  cancelledAt  DateTime?
+  cancelledById String?
+  cancellationReason String?
+  /// O cliente disse que o dono não apareceu; um admin decide.
+  noShowReportedAt DateTime?
+  noShowNote   String?
+  /// O admin que decidiu a falta do dono.
+  resolvedById String?
+  completedAt  DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id])
+  client   User     @relation("ClientVisits", fields: [clientId], references: [id])
+  owner    User     @relation("OwnerVisits", fields: [ownerId], references: [id])
+  payment  Payment?
+
+  @@index([propertyId, clientId, status])
+  @@index([clientId, status])
+  @@index([ownerId, status])
+  @@index([status, expiresAt])
+  @@index([status, scheduledFor])
+}
+
+enum VisitStatus {
+  /// Pedida; a taxa ainda não entrou.
+  AWAITING_PAYMENT
+  /// Taxa paga; à espera do dono.
+  REQUESTED
+  /// O dono confirmou: o cliente vê a morada e o telefone.
+  CONFIRMED
+  /// O dono recusou; a taxa volta ao cliente.
+  DECLINED
+  CANCELLED
+  /// A taxa não foi paga a tempo, ou o dono não respondeu antes da hora.
+  EXPIRED
+  /// O cliente disse que o dono faltou; um admin decide.
+  NO_SHOW_REPORTED
+  /// A visita aconteceu; a taxa fica para a Zuno.
+  COMPLETED
+}
+
+model StayEmergency {
+  id           String            @id @default(uuid())
+  stayId       String
+  reporterId   String
+  kind         StayEmergencyKind
+  note         String?
+  createdAt    DateTime          @default(now())
+  resolvedAt   DateTime?
+  resolvedById String?
+
+  stay       Stay  @relation(fields: [stayId], references: [id], onDelete: Cascade)
+  reporter   User  @relation("ReportedEmergencies", fields: [reporterId], references: [id])
+  resolvedBy User? @relation("ResolvedEmergencies", fields: [resolvedById], references: [id])
+
+  @@index([stayId])
+  @@index([resolvedAt])
+}

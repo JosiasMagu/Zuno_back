@@ -19,6 +19,7 @@ import { PrismaService } from '../../../shared/db/prisma.service';
 import { CreateServiceRequestDto } from '../dto/create-service-request.dto';
 import { FindServiceRequestsQueryDto } from '../dto/find-service-requests-query.dto';
 import { ServiceRequestPresenter } from '../presenters/service-request.presenter';
+import { ServiceBookingNotifier } from './service-booking-notifier.service';
 
 const SERVICE_SELECT = {
   id: true,
@@ -51,6 +52,7 @@ export class ServiceRequestsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly notifier: ServiceBookingNotifier,
   ) {}
 
   async create(clientId: string, dto: CreateServiceRequestDto) {
@@ -130,6 +132,7 @@ export class ServiceRequestsService {
       targetId: created.id,
       metadata: { serviceId, isUrgent: created.isUrgent },
     });
+    void this.notifier.requestReceived(created.id);
 
     return {
       message: 'Pedido de serviço criado com sucesso.',

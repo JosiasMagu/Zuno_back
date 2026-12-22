@@ -16,15 +16,17 @@ const PAYMENT_PARTIES_SELECT = {
   bookingId: true,
   serviceBookingId: true,
   stayId: true,
+  visitId: true,
   client: { select: { pushToken: true } },
   owner: { select: { pushToken: true } },
   booking: { select: { equipment: { select: { title: true } } } },
   serviceBooking: { select: { service: { select: { title: true } } } },
   stay: { select: { property: { select: { title: true } } } },
+  visit: { select: { property: { select: { title: true } } } },
 } as const;
 
 /** De que é o pagamento: muda o que se diz ao dono quando o dinheiro entra. */
-type PaymentSubject = 'equipment' | 'service' | 'stay';
+type PaymentSubject = 'equipment' | 'service' | 'stay' | 'visit';
 
 /** O que o provider pode fazer quando o dinheiro entra, e o que não deve fazer se a entrada for anulada. */
 const GO_AHEAD: Record<PaymentSubject, { now: string; wait: string }> = {
@@ -39,6 +41,10 @@ const GO_AHEAD: Record<PaymentSubject, { now: string; wait: string }> = {
   stay: {
     now: 'A estadia está garantida: prepara a casa para a entrada.',
     wait: 'Não entregues as chaves até o pagamento ser confirmado.',
+  },
+  visit: {
+    now: 'Confirme ou recuse a visita na app.',
+    wait: 'A visita ainda não está paga: não a confirme por agora.',
   },
 };
 
@@ -74,20 +80,37 @@ export class PaymentNotifier {
    * serviço.
    */
   held(paymentId: string): Promise<void> {
-    return this.forPayment(paymentId, ({ title, subject, data, payment }) => [
-      {
-        pushToken: payment.client.pushToken,
-        title: 'Pagamento confirmado',
-        body: `O teu pagamento de "${title}" foi confirmado e fica guardado até confirmares que correu tudo bem.`,
-        data,
-      },
-      {
-        pushToken: payment.owner.pushToken,
-        title: 'Pagamento confirmado',
-        body: `O pagamento de "${title}" foi confirmado. ${GO_AHEAD[subject].now}`,
-        data,
-      },
-    ]);
+    return this.forPayment(paymentId, ({ title, subject, data, payment }) =>
+      subject === 'visit'
+        ? [
+            {
+              pushToken: payment.client.pushToken,
+              title: 'Taxa de visita paga',
+              body: `A taxa da visita a "${title}" foi paga. O dono vai confirmar o dia e a hora.`,
+              data,
+            },
+            {
+              pushToken: payment.owner.pushToken,
+              title: '🏠 Pedido de visita',
+              body: `Tem um pedido de visita pago para "${title}". ${GO_AHEAD.visit.now}`,
+              data,
+            },
+          ]
+        : [
+            {
+              pushToken: payment.client.pushToken,
+              title: 'Pagamento confirmado',
+              body: `O teu pagamento de "${title}" foi confirmado e fica guardado até confirmares que correu tudo bem.`,
+              data,
+            },
+            {
+              pushToken: payment.owner.pushToken,
+              title: 'Pagamento confirmado',
+              body: `O pagamento de "${title}" foi confirmado. ${GO_AHEAD[subject].now}`,
+              data,
+            },
+          ],
+    );
   }
 
   /**
@@ -210,25 +233,30 @@ export class PaymentNotifier {
       });
       if (!payment) return;
 
-      const subject: PaymentSubject = payment.serviceBookingId
-        ? 'service'
-        : payment.stayId
-          ? 'stay'
-          : 'equipment';
+      const subject: PaymentSubject = payment.visitId
+        ? 'visit'
+        : payment.serviceBookingId
+          ? 'service'
+          : payment.stayId
+            ? 'stay'
+            : 'equipment';
       const title =
         payment.booking?.equipment.title ??
         payment.serviceBooking?.service.title ??
         payment.stay?.property.title ??
+        payment.visit?.property.title ??
         '';
       const data =
-        subject === 'service'
-          ? {
-              type: 'serviceBooking',
-              serviceBookingId: payment.serviceBookingId,
-            }
-          : subject === 'stay'
-            ? { type: 'stay', stayId: payment.stayId }
-            : { type: 'booking', bookingId: payment.bookingId };
+        subject === 'visit'
+          ? { type: 'visit', visitId: payment.visitId }
+          : subject === 'service'
+            ? {
+                type: 'serviceBooking',
+                serviceBookingId: payment.serviceBookingId,
+              }
+            : subject === 'stay'
+              ? { type: 'stay', stayId: payment.stayId }
+              : { type: 'booking', bookingId: payment.bookingId };
 
       await this.sendAll(compose({ title, subject, data, payment }));
     } catch (error) {

@@ -24,8 +24,10 @@ import {
   DEPOSIT_CLAIM_WINDOW_HOURS,
   LATE_CANCELLATION_RETENTION_PERCENT,
   percentOf,
+  roundMoney,
   STAY_OPEN_REQUESTS_PER_CLIENT,
 } from '../../../shared/constants/policy';
+import { applyWelcomeOffer } from '../../../shared/promotions/welcome-offer';
 import { PrismaService } from '../../../shared/db/prisma.service';
 import {
   runSerializable,
@@ -53,6 +55,9 @@ import { StayQuoteQueryDto } from '../dto/stay-quote-query.dto';
 import { StayReasonDto } from '../dto/stay-reason.dto';
 import { StayPresenter } from '../presenters/stay.presenter';
 import {
+  isStayUnderway,
+  earlyCheckOutAt,
+  earlyCheckOutDay,
   ADDRESS_VISIBLE_STAY_STATUSES,
   atBusinessTime,
   hostResponseDeadline,
@@ -92,7 +97,18 @@ const STAY_LIST_INCLUDE = {
 const STAY_DETAIL_INCLUDE = {
   property: { select: { ...PROPERTY_SUMMARY_SELECT, address: true } },
   client: { select: USER_SELECT },
-  owner: { select: USER_SELECT },
+  // O telefone só sai para o hóspede durante a estadia (ver findOne).
+  owner: { select: { ...USER_SELECT, phone: true } },
+  emergencies: {
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      kind: true,
+      note: true,
+      createdAt: true,
+      resolvedAt: true,
+    },
+  },
   payment: {
     select: {
       id: true,
@@ -200,7 +216,6 @@ export class StaysService {
         rentalAmount: plan.rentalAmount,
         cleaningFee: plan.cleaningFee,
         depositAmount: plan.depositAmount,
-        platformFee: plan.platformFee,
         totalAmount: plan.totalAmount,
         checkInAt: plan.checkInAt,
         checkOutAt: plan.checkOutAt,
@@ -303,10 +318,17 @@ export class StaysService {
       isAdmin ||
       stay.ownerId === userId ||
       ADDRESS_VISIBLE_STAY_STATUSES.includes(stay.status);
+    // Para ligar ao dono numa emergência, só enquanto a estadia decorre.
+    const seesOwnerPhone =
+      stay.clientId === userId &&
+      isStayUnderway({
+        ...stay,
+        paymentHeld: stay.payment?.status === PaymentStatus.HELD,
+      });
 
     return {
       message: 'Estadia obtida com sucesso.',
-      data: StayPresenter.toDetails(stay, { seesAddress }),
+      data: StayPresenter.toDetails(stay, { seesAddress, seesOwnerPhone }),
     };
   }
 
@@ -499,6 +521,70 @@ export class StaysService {
     return {
       message: 'Saída confirmada e estadia concluída.',
       data: StayPresenter.toListItem(completed.stay),
+    };
+  }
+
+  /**
+   * O cliente sai antes do fim. A estadia continua a decorrer até o dono
+   * confirmar que a casa ficou em ordem (e devolver a caução), mas a saída
+   * passa a ser agora: as noites que sobravam voltam a estar livres no
+   * calendário. As noites já pagas não se devolvem.
+   */
+  async leaveEarly(userId: string, id: string) {
+    const stay = await this.loadForDecision(id);
+
+    if (stay.clientId !== userId) {
+      throw new ForbiddenException(
+        'Só o hóspede pode terminar a estadia mais cedo.',
+      );
+    }
+    if (stay.status !== BookingStatus.ACTIVE || stay.leftEarlyAt) {
+      throw new BadRequestException(
+        'Só se sai mais cedo de uma estadia a decorrer (com as chaves entregues).',
+      );
+    }
+
+    const now = new Date();
+    if (stay.checkOutAt.getTime() <= now.getTime()) {
+      throw new BadRequestException(
+        'A estadia já chegou ao fim: falta o dono confirmar a saída.',
+      );
+    }
+
+    const newCheckOut = earlyCheckOutDay(stay.checkIn, now);
+    const updated = await this.prisma.stay.updateMany({
+      where: { id, status: BookingStatus.ACTIVE, leftEarlyAt: null },
+      data: {
+        checkOut: newCheckOut,
+        checkOutAt: earlyCheckOutAt(stay.checkInAt, now),
+        leftEarlyAt: now,
+      },
+    });
+    if (updated.count !== 1) {
+      throw ApiErrors.conflict(ErrorCode.CONFLICT, STAY_CHANGED);
+    }
+
+    await this.audit.record({
+      action: AuditAction.STAY_LEFT_EARLY,
+      actorId: userId,
+      targetType: 'Stay',
+      targetId: id,
+      metadata: {
+        plannedCheckOut: stay.checkOut.toISOString(),
+        newCheckOut: newCheckOut.toISOString(),
+      },
+    });
+
+    this.notify(stay.owner.pushToken, {
+      title: '🚪 Saída antecipada',
+      body: `${stay.client.name} saiu mais cedo de "${stay.property.title}". Confirma que a casa ficou em ordem para devolver a caução.`,
+      data: { type: 'stay', stayId: id },
+    });
+
+    return {
+      message:
+        'Saída registada. O dono vai confirmar que a casa ficou em ordem.',
+      data: (await this.findOne(userId, id)).data,
     };
   }
 
@@ -740,6 +826,15 @@ export class StaysService {
       );
     }
 
+    const { discountAmount, totalAmount } = await applyWelcomeOffer(
+      tx,
+      clientId,
+      {
+        amount: roundMoney(plan.rentalAmount + plan.cleaningFee),
+        totalAmount: plan.totalAmount,
+      },
+    );
+
     return tx.stay.create({
       data: {
         propertyId: property.id,
@@ -755,7 +850,8 @@ export class StaysService {
         cleaningFee: plan.cleaningFee,
         depositAmount: plan.depositAmount,
         platformFee: plan.platformFee,
-        totalAmount: plan.totalAmount,
+        discountAmount,
+        totalAmount,
         clientNote: request.note,
         status: BookingStatus.PENDING,
         expiresAt: hostResponseDeadline(new Date(), plan.checkInAt),

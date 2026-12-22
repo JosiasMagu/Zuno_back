@@ -314,6 +314,7 @@ describe('PaymentDeclarationsService', () => {
           bookingId: BOOKING_ID,
           serviceBookingId: null,
           stayId: null,
+          visitId: null,
           client: {
             id: CLIENT_ID,
             name: 'Cliente',

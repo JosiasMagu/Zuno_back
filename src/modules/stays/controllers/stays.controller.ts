@@ -18,26 +18,34 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { UserRole } from '@prisma/client';
 
 import { Idempotent } from '../../../common/idempotency/idempotent.decorator';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
+import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../../auth/guards/roles.guard';
 import { CreateStayDto } from '../dto/create-stay.dto';
 import { FindStaysQueryDto } from '../dto/find-stays-query.dto';
 import { StayQuoteQueryDto } from '../dto/stay-quote-query.dto';
 import { StayReasonDto } from '../dto/stay-reason.dto';
+import { ReportEmergencyDto } from '../dto/report-emergency.dto';
+import { StayEmergenciesService } from '../services/stay-emergencies.service';
 import { StaysService } from '../services/stays.service';
 
 @ApiTags('Stays')
 @Controller('stays')
 export class StaysController {
-  constructor(private readonly stays: StaysService) {}
+  constructor(
+    private readonly stays: StaysService,
+    private readonly emergencies: StayEmergenciesService,
+  ) {}
 
   @Get('quote')
   @ApiOperation({
     summary: 'Orçamento de uma estadia (público)',
     description:
-      'O preço sem criar nada: noites × preço, limpeza, caução e taxa, e se as noites estão livres.',
+      'O preço sem criar nada: noites × preço, limpeza e caução, e se as noites estão livres.',
   })
   @ApiResponse({ status: 200, description: 'Orçamento calculado.' })
   @ApiResponse({
@@ -159,6 +167,60 @@ export class StaysController {
     @Body() dto: StayReasonDto,
   ) {
     return this.stays.cancel(user.id, id, dto);
+  }
+
+  @Post(':id/emergency')
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ global: { ttl: 60_000, limit: 10 } })
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Enviar uma emergência (hóspede)',
+    description:
+      'Durante a estadia: chega ao dono como mensagem urgente no chat e notificação, e aos admins. Devolve o telefone do dono para ligar.',
+  })
+  @ApiParam({ name: 'id', description: 'ID da estadia' })
+  @ApiResponse({ status: 201, description: 'Emergência enviada.' })
+  reportEmergency(
+    @CurrentUser() user: { id: string },
+    @Param('id') id: string,
+    @Body() dto: ReportEmergencyDto,
+  ) {
+    return this.emergencies.report(user.id, id, dto);
+  }
+
+  @Get('admin/emergencies')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Emergências por resolver (admin)' })
+  openEmergencies() {
+    return this.emergencies.findOpen();
+  }
+
+  @Patch('emergencies/:emergencyId/resolve')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Dar uma emergência por resolvida (dono ou admin)' })
+  @ApiParam({ name: 'emergencyId', description: 'ID da emergência' })
+  resolveEmergency(
+    @CurrentUser() user: { id: string },
+    @Param('emergencyId') emergencyId: string,
+  ) {
+    return this.emergencies.resolve(user.id, emergencyId);
+  }
+
+  @Patch(':id/leave-early')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Sair mais cedo (hóspede)',
+    description:
+      'O hóspede termina a estadia antes do fim. A saída passa a ser agora e as noites que sobravam voltam a estar livres; as noites pagas não se devolvem. A estadia conclui quando o dono confirmar que a casa ficou em ordem (e a caução volta).',
+  })
+  @ApiParam({ name: 'id', description: 'ID da estadia' })
+  @ApiResponse({ status: 200, description: 'Saída antecipada registada.' })
+  leaveEarly(@CurrentUser() user: { id: string }, @Param('id') id: string) {
+    return this.stays.leaveEarly(user.id, id);
   }
 
   @Patch(':id/confirm-checkout')

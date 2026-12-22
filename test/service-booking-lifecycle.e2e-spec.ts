@@ -24,8 +24,8 @@ import { expectMoneyReconciles } from './helpers/reconciliation';
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-// Serviço de 5000 MZN: o cliente paga 5500 (com a taxa) e o provider recebe 4500.
-const TOTAL_CHARGED = 5500;
+// Serviço de 5000 MZN: o cliente paga 5000 e o provider recebe 4500, sem os 10% da Zuno.
+const TOTAL_CHARGED = 5000;
 const PROVIDER_PAYOUT = 4500;
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * HOUR_MS);
@@ -224,6 +224,35 @@ describe('Service booking lifecycle E2E', () => {
       expect((await markHeld(paymentId)).status).toBe(400);
       await start(serviceBookingId).expect(400);
       expect((await readPayment(paymentId)).status).toBe('FAILED');
+    });
+  });
+
+  describe('simulated payment (development)', () => {
+    const mockPay = (token: string, serviceBookingId: string) =>
+      request(actors.httpServer)
+        .post(`/api/v1/payments/service-booking/${serviceBookingId}/mock-pay`)
+        .set(authHeader(token))
+        .send({});
+
+    it('puts the money in escrow for the client, and the provider can start', async () => {
+      const { serviceBookingId, paymentId } = await createUnpaidBooking();
+
+      await mockPay(actors.client.accessToken, serviceBookingId).expect(201);
+
+      const payment = await prisma().payment.findUniqueOrThrow({
+        where: { id: paymentId },
+      });
+      expect(payment.status).toBe('HELD');
+      expect((await readBooking(serviceBookingId)).expiresAt).toBeNull();
+      await start(serviceBookingId).expect(200);
+    });
+
+    it('refuses the provider and a second payment', async () => {
+      const { serviceBookingId } = await createUnpaidBooking();
+
+      await mockPay(actors.provider.accessToken, serviceBookingId).expect(403);
+      await mockPay(actors.client.accessToken, serviceBookingId).expect(201);
+      await mockPay(actors.client.accessToken, serviceBookingId).expect(400);
     });
   });
 

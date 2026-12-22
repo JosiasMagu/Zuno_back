@@ -18,8 +18,8 @@ import { disconnectTestPrisma, getTestPrisma } from './helpers/db';
 import { readInflows, readOutflows } from './helpers/escrow-state';
 
 // Aluguer de 3 dias a 1500 MZN por dia com 5000 de depósito: o cliente paga
-// 9950, o provider recebe 4050 e a plataforma fica com 900.
-const TOTAL_CHARGED = 9950;
+// 9500, o provider recebe 4050 e a plataforma fica com 450.
+const TOTAL_CHARGED = 9500;
 const PROVIDER_PAYOUT = 4050;
 
 /**

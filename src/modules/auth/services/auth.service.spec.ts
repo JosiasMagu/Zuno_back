@@ -10,6 +10,7 @@ import { Prisma, UserRole } from '@prisma/client';
 import { ApiException } from '../../../common/exceptions/api.exception';
 import { ErrorCode } from '../../../common/exceptions/error-codes';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import { PushService } from '../../../shared/push/push.service';
 import { AuthAuditService } from './auth-audit.service';
 import { AuthService } from './auth.service';
 import { LoginThrottleService } from './login-throttle.service';
@@ -136,6 +137,7 @@ describe('AuthService', () => {
   let audit: ReturnType<typeof makeAudit>;
   let usernames: ReturnType<typeof makeUsernames>;
   let jwtService: { signAsync: jest.Mock };
+  let push: { send: jest.Mock };
 
   beforeEach(async () => {
     prisma = makePrisma();
@@ -147,6 +149,7 @@ describe('AuthService', () => {
     audit = makeAudit();
     usernames = makeUsernames();
     jwtService = { signAsync: jest.fn().mockResolvedValue(ACCESS_TOKEN) };
+    push = { send: jest.fn().mockResolvedValue(undefined) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -163,6 +166,7 @@ describe('AuthService', () => {
         },
         { provide: AuthAuditService, useValue: audit },
         { provide: UsernameService, useValue: usernames },
+        { provide: PushService, useValue: push },
       ],
     }).compile();
 
@@ -673,6 +677,7 @@ describe('AuthService', () => {
         userId: USER_ID,
         code: dto.code,
         purpose: 'PASSWORD_RESET',
+        refuse: expect.any(Function) as unknown,
       });
       expect(passwords.hash).toHaveBeenCalledWith(dto.newPassword);
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
@@ -719,6 +724,87 @@ describe('AuthService', () => {
         service.resetPassword({ ...dto, newPassword: '840000001' }),
       ).rejects.toThrow(BadRequestException);
       expect(verification.consumeCode).not.toHaveBeenCalled();
+    });
+
+    it('avisa o telemóvel que tinha a conta aberta', async () => {
+      prisma.user.findUnique.mockResolvedValue(
+        makeUser({ pushToken: 'ExponentPushToken[old]' }),
+      );
+
+      await service.resetPassword(dto);
+
+      expect(push.send).toHaveBeenCalledWith(
+        expect.objectContaining({ to: 'ExponentPushToken[old]' }),
+      );
+    });
+
+    describe('numa conta de fornecedor', () => {
+      const supplier = (overrides: Record<string, unknown> = {}) =>
+        makeUser({
+          role: UserRole.PROVIDER,
+          payoutMsisdn: '+258850000009',
+          ...overrides,
+        });
+
+      /** Corre o `refuse` que o serviço entrega com o código certo. */
+      const refusalFor = async (proof?: string) => {
+        await service.resetPassword({ ...dto, proof });
+        const { refuse } = verification.consumeCode.mock.calls[0][0] as {
+          refuse: () => { error: ApiException; wrongAnswer: boolean } | null;
+        };
+        return refuse();
+      };
+
+      it('pede o número de recebimento, sem o contar como erro', async () => {
+        prisma.user.findUnique.mockResolvedValue(supplier());
+
+        const refusal = await refusalFor();
+
+        expect(refusal?.wrongAnswer).toBe(false);
+        expect(refusal?.error.errorCode).toBe(
+          ErrorCode.AUTH_RECOVERY_PROOF_REQUIRED,
+        );
+        expect(refusal?.error.details).toEqual({ proof: 'PAYOUT_NUMBER' });
+      });
+
+      it('conta uma prova errada como um código errado', async () => {
+        prisma.user.findUnique.mockResolvedValue(supplier());
+
+        const refusal = await refusalFor('841111111');
+
+        expect(refusal?.wrongAnswer).toBe(true);
+        expect(refusal?.error.errorCode).toBe(
+          ErrorCode.AUTH_RECOVERY_PROOF_WRONG,
+        );
+      });
+
+      it('aceita o número em qualquer formato', async () => {
+        prisma.user.findUnique.mockResolvedValue(supplier());
+
+        expect(await refusalFor('85 000 0009')).toBeNull();
+      });
+
+      it('pede o email quando o número de recebimento é o da conta', async () => {
+        prisma.user.findUnique.mockResolvedValue(
+          supplier({ payoutMsisdn: PHONE }),
+        );
+
+        const refusal = await refusalFor();
+
+        expect(refusal?.error.details).toEqual({ proof: 'EMAIL' });
+      });
+
+      it('guarda o número de recebimento provado e suspende os pagamentos', async () => {
+        prisma.user.findUnique.mockResolvedValue(supplier());
+
+        await service.resetPassword({ ...dto, proof: '850000009' });
+
+        const { data } = prisma.user.update.mock.calls[0][0] as {
+          data: Record<string, unknown>;
+        };
+        expect(data).not.toHaveProperty('payoutMsisdn');
+        expect(data.payoutsHeldUntil).toBeInstanceOf(Date);
+      });
     });
 
     it('responde como a um código errado quando a conta não existe', async () => {

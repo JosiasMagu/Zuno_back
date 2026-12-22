@@ -18,8 +18,8 @@ import { expectMoneyReconciles } from './helpers/reconciliation';
 
 // Aluguer de 3 dias a 1500 MZN por dia: 4500 de aluguer e 450 de taxa, mais
 // o depósito quando existe.
-const TOTAL_WITH_DEPOSIT = 9950;
-const TOTAL_WITHOUT_DEPOSIT = 4950;
+const TOTAL_WITH_DEPOSIT = 9500;
+const TOTAL_WITHOUT_DEPOSIT = 4500;
 
 const PAYER = '+258840000902';
 
@@ -178,8 +178,8 @@ describe('Payment mark-held E2E', () => {
   });
 
   describe('amount received', () => {
-    it.each([TOTAL_WITH_DEPOSIT - 1, TOTAL_WITH_DEPOSIT - 0.01, 4950])(
-      'returns 400 for %p when the total is 9950, and nothing enters escrow',
+    it.each([TOTAL_WITH_DEPOSIT - 1, TOTAL_WITH_DEPOSIT - 0.01, 4500])(
+      'returns 400 for %p when the total is 9500, and nothing enters escrow',
       async (receivedAmount) => {
         const { bookingId, paymentId } = await createPendingPayment();
 

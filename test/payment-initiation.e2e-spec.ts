@@ -74,7 +74,7 @@ describe('Payment initiation E2E', () => {
     expect(Number(payment.platformFee)).toBe(450);
     expect(Number(payment.depositAmount)).toBe(5000);
     expect(Number(payment.depositHeldAmount)).toBe(5000);
-    expect(Number(payment.totalCharged)).toBe(9950);
+    expect(Number(payment.totalCharged)).toBe(9500);
     expect(Number(payment.ownerPayout)).toBe(4050);
     expect(payment.receiptNumber).toMatch(/^ZUNO-/);
 
@@ -82,7 +82,7 @@ describe('Payment initiation E2E', () => {
       where: { targetId: paymentId, action: 'PAYMENT_INITIATED' },
     });
     expect(audits).toHaveLength(1);
-    expect(Number(audits[0].amount)).toBe(9950);
+    expect(Number(audits[0].amount)).toBe(9500);
     expect(audits[0].metadata).toEqual({
       bookingId,
       method: 'MPESA',

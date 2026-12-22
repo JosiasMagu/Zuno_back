@@ -1,5 +1,12 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, Length, Matches } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 
 import { PASSWORD_MIN_LENGTH } from '../auth.policy';
 import { IsMzPhone, IsNewPassword } from './account-fields';
@@ -47,6 +54,16 @@ export class ResetPasswordDto {
   })
   @IsNewPassword()
   newPassword!: string;
+
+  @ApiPropertyOptional({
+    example: '851234567',
+    description:
+      'Só para fornecedores. Sem ela, a resposta é 403 AUTH_RECOVERY_PROOF_REQUIRED e `details.proof` diz o que se pede: PAYOUT_NUMBER, EMAIL ou USERNAME.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  proof?: string;
 }
 
 export class ChangePasswordDto {

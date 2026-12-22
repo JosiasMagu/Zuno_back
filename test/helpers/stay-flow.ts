@@ -11,14 +11,14 @@ import {
 
 /**
  * Imóvel de estadia curta: 3500 MZN por noite, 500 de limpeza e 2000 de
- * caução. Numa estadia de 3 noites o cliente paga 10500 + 500 + 2000 e
- * 1100 de taxa (10% das noites e da limpeza): 14100.
+ * caução. Numa estadia de 3 noites o cliente paga 10500 + 500 + 2000 =
+ * 13000. A comissão de 1100 sai da parte do dono.
  */
 export const PRICE_PER_NIGHT = 3500;
 export const CLEANING_FEE = 500;
 export const STAY_DEPOSIT = 2000;
 export const STAY_NIGHTS = 3;
-export const STAY_TOTAL = 14100;
+export const STAY_TOTAL = 13000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

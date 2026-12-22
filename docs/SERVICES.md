@@ -58,7 +58,8 @@ quote, o request, o serviço e ambas as partes; herda os valores do quote.
 - `serviceAmount` = `quote.totalAmount`.
 - `platformFee` = 10% do serviceAmount (via `calculatePlatformFee` em
   `src/shared/constants/fees.ts`).
-- `totalAmount` = `serviceAmount + platformFee`.
+- `totalAmount` = `serviceAmount`. A comissão sai da parte do provider
+  (`ownerPayout = serviceAmount - platformFee`) e o cliente não a vê.
 - `status: PENDING | IN_PROGRESS | COMPLETED | CANCELLED | DISPUTED | EXPIRED`.
   O valor `CONFIRMED` existe no enum e não é usado.
 - `expiresAt`: até quando a reserva pode ser paga. Fica a `null` quando o
@@ -247,8 +248,8 @@ Atomicamente (em transacção Serializable):
 - O request → `ACCEPTED`.
 - Novo `ServiceBooking` em `PENDING` com:
   - `serviceAmount = 6500`
-  - `platformFee = 650` (10%)
-  - `totalAmount = 7150`
+  - `platformFee = 650` (10%, sai da parte do provider)
+  - `totalAmount = 6500`
 - Novo `Payment` em `PENDING` com `serviceBookingId = sb-001`.
 
 A reserva tem 24 horas para ser paga (`payBy`). A aceitação é recusada se
@@ -275,7 +276,7 @@ PATCH /api/v1/payments/pay-001/mark-held
 Authorization: Bearer <admin-access-token>
 Content-Type: application/json
 
-{ "mpesaReference": "CHK7H3ABCD", "receivedAmount": 7150, "payerMsisdn": "841234567" }
+{ "mpesaReference": "CHK7H3ABCD", "receivedAmount": 6500, "payerMsisdn": "841234567" }
 ```
 
 `Payment.status = HELD`. O dinheiro está retido na plataforma, a reserva

@@ -2,6 +2,9 @@ import { BadRequestException } from '@nestjs/common';
 import { BookingStatus } from '@prisma/client';
 
 import {
+  isStayUnderway,
+  earlyCheckOutAt,
+  earlyCheckOutDay,
   atBusinessTime,
   businessDateKey,
   hostResponseDeadline,
@@ -23,6 +26,91 @@ const maputoMidnight = (day: string) =>
 
 describe('stay-rules', () => {
   const NOW = new Date('2026-12-01T10:00:00.000Z'); // 12:00 em Maputo
+
+  describe('isStayUnderway', () => {
+    const base = {
+      status: BookingStatus.ACTIVE,
+      checkIn: maputoMidnight('2026-12-10'),
+      checkOutAt: new Date('2026-12-13T09:00:00.000Z'), // 11:00 em Maputo
+      leftEarlyAt: null,
+      paymentHeld: false,
+    };
+    const during = new Date('2026-12-11T10:00:00.000Z');
+
+    it('está a decorrer com as chaves confirmadas, até à hora de saída', () => {
+      expect(isStayUnderway(base, during)).toBe(true);
+      expect(isStayUnderway(base, new Date('2026-12-13T09:30:00.000Z'))).toBe(
+        false,
+      );
+    });
+
+    it('conta já no dia de entrada se estiver paga (quem chega e não consegue entrar)', () => {
+      const paid = {
+        ...base,
+        status: BookingStatus.CONFIRMED,
+        paymentHeld: true,
+      };
+      expect(isStayUnderway(paid, new Date('2026-12-10T08:00:00.000Z'))).toBe(
+        true,
+      );
+      expect(isStayUnderway(paid, new Date('2026-12-09T08:00:00.000Z'))).toBe(
+        false,
+      );
+    });
+
+    it('não conta se ainda não foi paga, nem depois de sair mais cedo', () => {
+      expect(
+        isStayUnderway({ ...base, status: BookingStatus.CONFIRMED }, during),
+      ).toBe(false);
+      expect(isStayUnderway({ ...base, leftEarlyAt: during }, during)).toBe(
+        false,
+      );
+    });
+  });
+
+  describe('earlyCheckOutAt', () => {
+    const checkInAt = new Date('2026-12-05T12:00:00.000Z'); // 14:00 em Maputo
+
+    it('é agora, quando já passou a hora de entrada', () => {
+      const now = new Date('2026-12-07T08:00:00.000Z');
+      expect(earlyCheckOutAt(checkInAt, now)).toEqual(now);
+    });
+
+    it('fica logo a seguir à entrada para quem sai antes dela (chaves confirmadas cedo)', () => {
+      const now = new Date('2026-12-04T21:00:00.000Z');
+      expect(earlyCheckOutAt(checkInAt, now).getTime()).toBeGreaterThan(
+        checkInAt.getTime(),
+      );
+    });
+  });
+
+  describe('earlyCheckOutDay', () => {
+    const checkIn = maputoMidnight('2026-12-10');
+
+    it('passa a saída para hoje: as noites a partir de hoje ficam livres', () => {
+      const leaving = new Date('2026-12-12T07:30:00.000Z'); // 09:30 em Maputo, 3.º dia
+
+      expect(earlyCheckOutDay(checkIn, leaving)).toEqual(
+        maputoMidnight('2026-12-12'),
+      );
+    });
+
+    it('conta a primeira noite mesmo a quem sai no dia da entrada', () => {
+      const leavingSameDay = new Date('2026-12-10T18:00:00.000Z'); // 20:00 em Maputo
+
+      expect(earlyCheckOutDay(checkIn, leavingSameDay)).toEqual(
+        maputoMidnight('2026-12-11'),
+      );
+    });
+
+    it('usa o dia de Moçambique, não o de UTC, perto da meia-noite', () => {
+      const justAfterMidnightMaputo = new Date('2026-12-12T22:30:00.000Z'); // 00:30 de 13/12 em Maputo
+
+      expect(earlyCheckOutDay(checkIn, justAfterMidnightMaputo)).toEqual(
+        maputoMidnight('2026-12-13'),
+      );
+    });
+  });
 
   describe('resolveStayNights', () => {
     it('conta as noites entre o dia de entrada e o de saída', () => {
@@ -74,7 +162,7 @@ describe('stay-rules', () => {
   });
 
   describe('priceStay', () => {
-    it('cobra as noites, a limpeza, a caução e a taxa sobre noites e limpeza', () => {
+    it('cobra as noites, a limpeza e a caução, e a comissão fica fora do total', () => {
       expect(
         priceStay(
           { pricePerNight: 3500, cleaningFee: 500, stayDeposit: 2000 },
@@ -85,17 +173,17 @@ describe('stay-rules', () => {
         cleaningFee: 500,
         depositAmount: 2000,
         platformFee: 1100,
-        totalAmount: 14100,
+        totalAmount: 13000,
       });
     });
 
-    it('sem limpeza nem caução, cobra só as noites e a taxa', () => {
+    it('sem limpeza nem caução, cobra só as noites', () => {
       expect(priceStay({ pricePerNight: 1000.1 }, 3)).toEqual({
         rentalAmount: 3000.3,
         cleaningFee: 0,
         depositAmount: 0,
         platformFee: 300.03,
-        totalAmount: 3300.33,
+        totalAmount: 3000.3,
       });
     });
   });

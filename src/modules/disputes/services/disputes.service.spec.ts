@@ -99,6 +99,7 @@ const makePayment = (overrides: Record<string, unknown> = {}) => ({
   rentalAmount: new Prisma.Decimal(1500),
   depositAmount: new Prisma.Decimal(1000),
   platformFee: new Prisma.Decimal(150),
+  discountAmount: new Prisma.Decimal(0),
   totalCharged: new Prisma.Decimal(2650),
   ownerPayout: new Prisma.Decimal(1350),
   currency: 'MZN',
@@ -128,6 +129,7 @@ const makeBooking = (overrides: Record<string, unknown> = {}) => ({
   rentalAmount: new Prisma.Decimal(1500),
   depositAmount: new Prisma.Decimal(1000),
   platformFee: new Prisma.Decimal(150),
+  discountAmount: new Prisma.Decimal(0),
   totalAmount: new Prisma.Decimal(2650),
   status: BookingStatus.CONFIRMED,
   deliveryAddress: null,
@@ -193,6 +195,7 @@ const makeFreshPayment = (overrides: Record<string, unknown> = {}) => ({
   totalCharged: new Prisma.Decimal(2650),
   rentalAmount: new Prisma.Decimal(1500),
   platformFee: new Prisma.Decimal(150),
+  discountAmount: new Prisma.Decimal(0),
   depositAmount: new Prisma.Decimal(1000),
   ownerPayout: new Prisma.Decimal(1350),
   clientId: CLIENT_ID,
@@ -2270,6 +2273,36 @@ describe('DisputesService', () => {
         ),
       );
       expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('PAYMENT com desconto de boas-vindas — o cliente recebe a parte do que pagou, o provider não perde nada', async () => {
+      setupResolution({
+        fresh: makeFreshDispute({
+          payment: makeFreshPayment({
+            rentalAmount: new Prisma.Decimal(1000),
+            platformFee: new Prisma.Decimal(100),
+            discountAmount: new Prisma.Decimal(50),
+            depositAmount: new Prisma.Decimal(0),
+            depositStatus: DepositStatus.NONE,
+            totalCharged: new Prisma.Decimal(950),
+            ownerPayout: new Prisma.Decimal(900),
+          }),
+        }),
+        resolved: makeDispute({
+          status: DisputeStatus.RESOLVED_PARTIAL,
+          refundPercent: 50,
+        }),
+      });
+
+      await service.resolvePartial(ADMIN_ID, DISPUTE_ID, { refundPercent: 50 });
+
+      // O cliente pagou 950: volta metade. O provider fica com 1000 − 500 −
+      // 100, como sem desconto. Sobram 75 à Zuno: 950 − 475 − 400.
+      expect(ledgerMock.recordMany).toHaveBeenCalledWith(expect.anything(), [
+        expect.objectContaining({ party: LedgerParty.CLIENT, amount: 475 }),
+        expect.objectContaining({ party: LedgerParty.PROVIDER, amount: 400 }),
+        expect.objectContaining({ party: LedgerParty.PLATFORM, amount: 75 }),
+      ]);
     });
 
     it('PAYMENT — pct aplica-se ao RENTAL: rental 1000, fee 100, 50% → refund 500 e payout 400', async () => {

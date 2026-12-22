@@ -20,9 +20,9 @@ import { expectMoneyReconciles } from './helpers/reconciliation';
 
 // Reserva de 3 dias a 1500 MZN por dia, com 5000 de depósito. O cliente paga
 // o aluguer, 10% de taxa e o depósito; o provider recebe o aluguer menos 10%.
-const TOTAL_CHARGED = 9950;
+const TOTAL_CHARGED = 9500;
 const PROVIDER_PAYOUT = 4050;
-const PLATFORM_TAKE = 900;
+const PLATFORM_TAKE = 450;
 
 const STARTS_IN_DAYS = 5;
 

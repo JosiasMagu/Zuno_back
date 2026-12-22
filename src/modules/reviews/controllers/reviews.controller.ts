@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -21,6 +22,7 @@ import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CreateReviewDto } from '../dto/create-review.dto';
+import { ReplyReviewDto } from '../dto/reply-review.dto';
 import { FindReviewsQueryDto } from '../dto/find-reviews-query.dto';
 import { ReviewsService } from '../services/reviews.service';
 
@@ -28,6 +30,24 @@ import { ReviewsService } from '../services/reviews.service';
 @Controller()
 export class ReviewsController {
   constructor(private readonly reviewsService: ReviewsService) {}
+
+  @Patch('reviews/:id/reply')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Responder a uma avaliação',
+    description:
+      'Só quem foi avaliado (o dono, a uma avaliação de cliente). A resposta é pública e pode ser editada.',
+  })
+  @ApiParam({ name: 'id', description: 'ID da avaliação' })
+  @ApiResponse({ status: 200, description: 'Resposta publicada.' })
+  reply(
+    @CurrentUser() user: { id: string },
+    @Param('id') id: string,
+    @Body() dto: ReplyReviewDto,
+  ) {
+    return this.reviewsService.reply(user.id, id, dto);
+  }
 
   // Submeter avaliacao
 

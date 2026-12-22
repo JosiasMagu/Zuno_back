@@ -21,7 +21,7 @@ import { expectMoneyReconciles } from './helpers/reconciliation';
 import { acceptServiceQuote, createServiceQuote } from './helpers/service-flow';
 
 // Aluguer de 3 dias a 1500 MZN, com depósito de 5000 e taxa de 450.
-const TOTAL = 9950;
+const TOTAL = 9500;
 const WEBHOOK_SECRET = 'e2e-webhook-secret-0123456789abcdef';
 
 // O simulador decide pelo fim do número: 00 confirma, 01 recusa, 03 não

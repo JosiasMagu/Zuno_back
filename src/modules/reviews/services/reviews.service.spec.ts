@@ -14,6 +14,7 @@ import {
 import { ReviewsService } from './reviews.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
 import { PushService } from '../../../shared/push/push.service';
+import { ChatService } from '../../chat/services/chat.service';
 
 // CONSTANTES
 
@@ -90,6 +91,7 @@ const makePrismaMock = () => {
       findMany: jest.fn(),
       count: jest.fn(),
       create: jest.fn(),
+      update: jest.fn(),
       aggregate: jest.fn(),
     },
     $transaction: jest.fn(),
@@ -102,6 +104,7 @@ const makePrismaMock = () => {
 // SUITE PRINCIPAL
 
 const pushMock = { send: jest.fn().mockResolvedValue(undefined) };
+const chatMock = { startConversation: jest.fn().mockResolvedValue({}) };
 
 describe('ReviewsService', () => {
   let service: ReviewsService;
@@ -115,6 +118,7 @@ describe('ReviewsService', () => {
         ReviewsService,
         { provide: PrismaService, useValue: prisma },
         { provide: PushService, useValue: pushMock },
+        { provide: ChatService, useValue: chatMock },
       ],
     }).compile();
 
@@ -166,6 +170,37 @@ describe('ReviewsService', () => {
 
       expect(result.message).toBe('Avaliação submetida com sucesso.');
       expect(result.data.id).toBe(REVIEW_ID);
+    });
+
+    it('o comentário do cliente chega ao dono no chat do equipamento', async () => {
+      prisma.booking.findUnique.mockResolvedValue(makeBooking());
+      prisma.review.findFirst.mockResolvedValue(null);
+      setupHappyTx();
+
+      await service.create(CLIENT_ID, {
+        ...clientDto,
+        comment: 'Tudo impecável.',
+      });
+      await new Promise((r) => setImmediate(r));
+
+      expect(chatMock.startConversation).toHaveBeenCalledWith(
+        CLIENT_ID,
+        expect.objectContaining({
+          equipmentId: EQUIPMENT_ID,
+          firstMessage: expect.stringContaining('Tudo impecável.'),
+        }),
+      );
+    });
+
+    it('sem comentário, ou avaliação do dono, não vai nada para o chat', async () => {
+      prisma.booking.findUnique.mockResolvedValue(makeBooking());
+      prisma.review.findFirst.mockResolvedValue(null);
+      setupHappyTx();
+
+      await service.create(CLIENT_ID, { ...clientDto, comment: undefined });
+      await new Promise((r) => setImmediate(r));
+
+      expect(chatMock.startConversation).not.toHaveBeenCalled();
     });
 
     it('OWNER cria avaliação com sucesso — targetId é o clientId', async () => {
@@ -1016,6 +1051,55 @@ describe('ReviewsService', () => {
       });
 
       expect(whereOf()).toEqual(asClient);
+    });
+  });
+
+  describe('reply()', () => {
+    const reviewFor = (overrides: Record<string, unknown> = {}) =>
+      makeReview({
+        authorRole: ReviewAuthorRole.CLIENT,
+        author: {
+          id: CLIENT_ID,
+          name: 'Cliente',
+          avatarUrl: null,
+          pushToken: 'push-client',
+        },
+        booking: { ownerId: OWNER_ID, clientId: CLIENT_ID },
+        serviceBooking: null,
+        stay: null,
+        ...overrides,
+      });
+
+    it('o dono responde à avaliação do cliente, e o cliente é avisado', async () => {
+      prisma.review.findUnique.mockResolvedValue(reviewFor());
+      prisma.review.update.mockResolvedValue(
+        makeReview({ reply: 'Obrigado!', repliedAt: new Date() }),
+      );
+
+      const result = await service.reply(OWNER_ID, REVIEW_ID, {
+        reply: 'Obrigado!',
+      });
+
+      expect(prisma.review.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ reply: 'Obrigado!' }),
+        }),
+      );
+      expect(result.data.reply).toBe('Obrigado!');
+      expect(pushMock.send).toHaveBeenCalledWith(
+        expect.objectContaining({ to: 'push-client' }),
+      );
+    });
+
+    it('recusa quem não foi avaliado (o próprio autor ou outra pessoa)', async () => {
+      prisma.review.findUnique.mockResolvedValue(reviewFor());
+
+      await expect(
+        service.reply(CLIENT_ID, REVIEW_ID, { reply: 'Eu mesmo' }),
+      ).rejects.toThrow(
+        'Só quem foi avaliado pode responder a esta avaliação.',
+      );
+      expect(prisma.review.update).not.toHaveBeenCalled();
     });
   });
 });

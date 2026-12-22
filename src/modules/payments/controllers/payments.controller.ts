@@ -339,6 +339,36 @@ export class PaymentsController {
     return this.paymentsService.initiateMockForStay(user.id, stayId);
   }
 
+  @Post('visit/:visitId/mock-pay')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary:
+      'Simular o pagamento M-Pesa da taxa de uma visita (só fora de produção)',
+  })
+  @ApiParam({ name: 'visitId' })
+  initiateMockForVisit(
+    @CurrentUser() user: { id: string },
+    @Param('visitId') visitId: string,
+  ) {
+    return this.paymentsService.initiateMockForVisit(user.id, visitId);
+  }
+
+  @Post('service-booking/:serviceBookingId/mock-pay')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Simular pagamento M-Pesa de um serviço (só fora de produção)',
+  })
+  @ApiParam({ name: 'serviceBookingId' })
+  initiateMockForService(
+    @CurrentUser() user: { id: string },
+    @Param('serviceBookingId') serviceBookingId: string,
+  ) {
+    return this.paymentsService.initiateMockForService(
+      user.id,
+      serviceBookingId,
+    );
+  }
+
   @Post('booking/:bookingId/mock-pay')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('access-token')

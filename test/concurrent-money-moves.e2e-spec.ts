@@ -183,7 +183,7 @@ describe('Concurrent money moves E2E', () => {
         'PROVIDER_PAYOUT:4050:PENDING',
       ]);
       expect(await readOutflows(paymentId)).toEqual([
-        'PLATFORM:900',
+        'PLATFORM:450',
         'PROVIDER:4050',
       ]);
       expect((await readState(bookingId)).payment).toBe('RELEASED');
@@ -221,7 +221,7 @@ describe('Concurrent money moves E2E', () => {
 
       expectOneWinner([first.status, second.status]);
       // O dinheiro entra no escrow uma vez só.
-      expect(await readInflows(paymentId)).toEqual(['CLIENT:9950']);
+      expect(await readInflows(paymentId)).toEqual(['CLIENT:9500']);
     }
   });
 

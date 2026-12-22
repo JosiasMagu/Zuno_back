@@ -21,7 +21,7 @@ import { expectMoneyReconciles } from './helpers/reconciliation';
 // Aluguer de 3 dias a 1500 MZN por dia, com 5000 de depósito. No release o
 // provider recebe 4050 e a plataforma 900; o depósito fica retido.
 const DEPOSIT = 5000;
-const RELEASE_OUTFLOWS = ['PLATFORM:900', 'PROVIDER:4050'];
+const RELEASE_OUTFLOWS = ['PLATFORM:450', 'PROVIDER:4050'];
 const RELEASE_PAYOUT = 'PROVIDER_PAYOUT:4050:PENDING';
 
 const STARTS_IN_DAYS = 5;

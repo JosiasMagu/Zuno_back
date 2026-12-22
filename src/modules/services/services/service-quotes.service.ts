@@ -18,12 +18,16 @@ import {
 } from '@prisma/client';
 
 import { AuditService } from '../../../shared/audit/audit.service';
-import { calculatePlatformFee } from '../../../shared/constants/fees';
+import {
+  calculatePlatformFee,
+  calculateProviderPayout,
+} from '../../../shared/constants/fees';
 import {
   percentOf,
   roundMoney,
   SERVICE_PAYMENT_WINDOW_HOURS,
 } from '../../../shared/constants/policy';
+import { applyWelcomeOffer } from '../../../shared/promotions/welcome-offer';
 import { PrismaService } from '../../../shared/db/prisma.service';
 import {
   runSerializable,
@@ -67,8 +71,9 @@ interface QuoteAcceptance {
   quoteId: string;
   isUrgent: boolean;
   serviceAmount: number;
+  /** A comissão da Zuno, que sai da parte do prestador. */
   platformFee: number;
-  /** O que o cliente paga: o valor do orçamento mais a taxa. */
+  /** O que o cliente paga: o valor do orçamento. */
   totalAmount: number;
 }
 
@@ -160,6 +165,7 @@ export class ServiceQuotesService {
       amount: dto.totalAmount,
       metadata: { requestId },
     });
+    void this.notifier.quoteReceived(created.id);
 
     return {
       message: 'Orçamento enviado com sucesso.',
@@ -234,7 +240,7 @@ export class ServiceQuotesService {
       actorId: clientId,
       targetType: 'ServiceQuote',
       targetId: quoteId,
-      amount: acceptance.totalAmount,
+      amount: result.booking.totalAmount,
       metadata: {
         serviceBookingId: result.booking.id,
         paymentId: result.payment.id,
@@ -246,7 +252,7 @@ export class ServiceQuotesService {
       actorId: clientId,
       targetType: 'Payment',
       targetId: result.payment.id,
-      amount: acceptance.totalAmount,
+      amount: result.payment.totalCharged,
       metadata: { serviceBookingId: result.booking.id },
     });
 
@@ -497,14 +503,14 @@ export class ServiceQuotesService {
     );
   }
 
-  /** O cliente paga o valor do orçamento mais a taxa da plataforma. */
+  /** O cliente paga o valor do orçamento. A comissão sai da parte do prestador. */
   private priceAcceptedQuote(serviceAmount: number) {
     const platformFee = calculatePlatformFee(serviceAmount);
 
     return {
       serviceAmount,
       platformFee,
-      totalAmount: roundMoney(serviceAmount + platformFee),
+      totalAmount: roundMoney(serviceAmount),
     };
   }
 
@@ -516,13 +522,19 @@ export class ServiceQuotesService {
     tx: Prisma.TransactionClient,
     acceptance: QuoteAcceptance,
   ) {
-    const { serviceAmount, platformFee, totalAmount } = acceptance;
+    const { serviceAmount, platformFee } = acceptance;
     const { quote, request } = await this.reloadForAcceptance(
       tx,
       acceptance.quoteId,
     );
 
     await this.closeRequestWithQuote(tx, request.id, quote.id);
+
+    const { discountAmount, totalAmount } = await applyWelcomeOffer(
+      tx,
+      request.clientId,
+      { amount: serviceAmount, totalAmount: acceptance.totalAmount },
+    );
 
     const booking = await tx.serviceBooking.create({
       data: {
@@ -534,6 +546,7 @@ export class ServiceQuotesService {
         isUrgent: acceptance.isUrgent,
         serviceAmount,
         platformFee,
+        discountAmount,
         totalAmount,
         status: ServiceBookingStatus.PENDING,
         // A data que o cliente indicou no pedido, só como informação. O
@@ -555,8 +568,9 @@ export class ServiceQuotesService {
         rentalAmount: serviceAmount,
         depositAmount: 0,
         platformFee,
+        discountAmount,
         totalCharged: totalAmount,
-        ownerPayout: serviceAmount - platformFee,
+        ownerPayout: calculateProviderPayout(serviceAmount, platformFee),
         method: PaymentMethod.MPESA,
         status: PaymentStatus.PENDING,
         receiptNumber,

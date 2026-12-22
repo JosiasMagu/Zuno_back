@@ -21,7 +21,7 @@ import { expectMoneyReconciles } from './helpers/reconciliation';
 
 // Reserva de 3 dias a 1500 MZN por dia, com 5000 de depósito.
 const RENTAL = 4500;
-const TOTAL_CHARGED = 9950;
+const TOTAL_CHARGED = 9500;
 
 // Dias até ao início da reserva, de um lado e do outro da janela de 48 horas
 // em que o cancelamento do cliente deixa de ser gratuito.

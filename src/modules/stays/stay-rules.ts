@@ -64,9 +64,9 @@ export interface StayPrice {
   rentalAmount: number;
   cleaningFee: number;
   depositAmount: number;
-  /** Sobre as noites e a limpeza. A caução não paga taxa. */
+  /** A comissão da Zuno sobre as noites e a limpeza, paga pelo dono. */
   platformFee: number;
-  /** O que o cliente paga: noites, limpeza, caução e taxa. */
+  /** O que o cliente paga: noites, limpeza e caução. */
   totalAmount: number;
 }
 
@@ -168,7 +168,6 @@ export function priceStay(
       new Prisma.Decimal(rentalAmount)
         .plus(cleaningFee)
         .plus(depositAmount)
-        .plus(platformFee)
         .toNumber(),
     ),
   };
@@ -234,6 +233,54 @@ export function isLateClientCancellation(
   return (
     checkInAt.getTime() - now.getTime() <
     CANCELLATION_FREE_WINDOW_HOURS * HOUR_MS
+  );
+}
+
+/**
+ * O novo dia de saída de quem sai antes do fim: hoje (meia-noite de
+ * Moçambique), mas nunca antes da primeira noite. As noites a partir de hoje
+ * voltam a estar livres.
+ */
+export function earlyCheckOutDay(checkIn: Date, now: Date = new Date()): Date {
+  const today = startOfDay(now);
+  const firstNightEnds = new Date(startOfDay(checkIn).getTime() + DAY_MS);
+
+  return today > firstNightEnds ? today : firstNightEnds;
+}
+
+/**
+ * A hora de saída de quem sai antes do fim: agora, mas sempre depois da hora
+ * de entrada (quem confirmou as chaves cedo pode sair antes dela).
+ */
+export function earlyCheckOutAt(checkInAt: Date, now: Date = new Date()): Date {
+  const justAfterCheckIn = new Date(checkInAt.getTime() + MINUTE_MS);
+
+  return now > justAfterCheckIn ? now : justAfterCheckIn;
+}
+
+/**
+ * A estadia está a decorrer, para o botão de emergência e para mostrar o
+ * telefone do dono ao hóspede: com as chaves confirmadas, ou paga e já no dia
+ * de entrada (quem chega e não consegue entrar também precisa dele), até à
+ * hora de saída. Quem já saiu mais cedo deixa de estar.
+ */
+export function isStayUnderway(
+  stay: {
+    status: BookingStatus;
+    checkIn: Date;
+    checkOutAt: Date;
+    leftEarlyAt?: Date | null;
+    paymentHeld: boolean;
+  },
+  now: Date = new Date(),
+): boolean {
+  if (stay.leftEarlyAt || now >= stay.checkOutAt) return false;
+  if (stay.status === BookingStatus.ACTIVE) return true;
+
+  return (
+    stay.status === BookingStatus.CONFIRMED &&
+    stay.paymentHeld &&
+    now >= startOfDay(stay.checkIn)
   );
 }
 

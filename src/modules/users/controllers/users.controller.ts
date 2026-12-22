@@ -50,6 +50,29 @@ export class UsersController {
     return this.usersService.getMe(user.id);
   }
 
+  @Get('welcome-offer')
+  @ApiOperation({
+    summary: 'Desconto de boas-vindas (público)',
+    description: 'Se a promoção está ligada e quanto vale.',
+  })
+  @ApiResponse({ status: 200, description: 'Estado da promoção.' })
+  getPublicWelcomeOffer() {
+    return this.usersService.getWelcomeOffer();
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me/welcome-offer')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Desconto de boas-vindas',
+    description:
+      'Se a conta ainda tem o desconto da primeira reserva, e quanto vale. Aplica-se sozinho ao reservar.',
+  })
+  @ApiResponse({ status: 200, description: 'Estado do desconto.' })
+  getWelcomeOffer(@CurrentUser() user: { id: string }) {
+    return this.usersService.getWelcomeOffer(user.id);
+  }
+
   @UseGuards(JwtAuthGuard)
   @Patch('me')
   @ApiBearerAuth('access-token')

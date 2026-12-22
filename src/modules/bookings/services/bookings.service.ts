@@ -37,6 +37,7 @@ import {
   percentOf,
   roundMoney,
 } from '../../../shared/constants/policy';
+import { applyWelcomeOffer } from '../../../shared/promotions/welcome-offer';
 import { PrismaService } from '../../../shared/db/prisma.service';
 import { OPEN_DISPUTES } from '../../../shared/disputes/open-disputes';
 import { carriesOnWork } from '../../../shared/moderation/listing-moderation';
@@ -128,8 +129,9 @@ interface BookingPeriod {
 interface BookingPrice {
   rentalAmount: number;
   depositAmount: number;
+  /** A comissão da Zuno sobre o aluguer, paga pelo dono. */
   platformFee: number;
-  /** O que o cliente paga: aluguer, depósito e taxa. */
+  /** O que o cliente paga: aluguer e depósito. */
   totalAmount: number;
 }
 
@@ -848,7 +850,10 @@ export class BookingsService {
     return { startDate, endDate, totalDays };
   }
 
-  /** O preço é calculado no servidor: aluguer pelos dias, mais depósito e taxa. */
+  /**
+   * O preço é calculado no servidor: aluguer pelos dias, mais o depósito. A
+   * comissão da Zuno não entra no total, sai depois da parte do dono.
+   */
   private priceBooking(
     equipment: Pick<Equipment, 'pricePerDay' | 'depositAmount'>,
     totalDays: number,
@@ -866,10 +871,7 @@ export class BookingsService {
       depositAmount,
       platformFee,
       totalAmount: roundMoney(
-        new Prisma.Decimal(rentalAmount)
-          .plus(depositAmount)
-          .plus(platformFee)
-          .toNumber(),
+        new Prisma.Decimal(rentalAmount).plus(depositAmount).toNumber(),
       ),
     };
   }
@@ -911,6 +913,12 @@ export class BookingsService {
       );
     }
 
+    const { discountAmount, totalAmount } = await applyWelcomeOffer(
+      tx,
+      booking.clientId,
+      { amount: booking.rentalAmount, totalAmount: booking.totalAmount },
+    );
+
     return tx.booking.create({
       data: {
         clientId: booking.clientId,
@@ -922,7 +930,8 @@ export class BookingsService {
         rentalAmount: booking.rentalAmount,
         depositAmount: booking.depositAmount,
         platformFee: booking.platformFee,
-        totalAmount: booking.totalAmount,
+        discountAmount,
+        totalAmount,
         deliveryAddress: booking.deliveryAddress,
         clientNote: booking.clientNote,
         status: BookingStatus.PENDING,

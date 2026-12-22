@@ -11,6 +11,7 @@ type ServiceBookingEntity = {
   isUrgent: boolean;
   serviceAmount: unknown;
   platformFee: unknown;
+  discountAmount: unknown;
   totalAmount: unknown;
   status: string;
   startedAt: Date | null;
@@ -76,6 +77,7 @@ export class ServiceBookingPresenter {
       isUrgent: booking.isUrgent,
       serviceAmount: Number(booking.serviceAmount),
       platformFee: Number(booking.platformFee),
+      discountAmount: Number(booking.discountAmount),
       totalAmount: Number(booking.totalAmount),
       status: booking.status,
       startedAt: booking.startedAt,

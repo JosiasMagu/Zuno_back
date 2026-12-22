@@ -25,6 +25,8 @@ export interface ProviderStrikeInput {
   serviceBookingId?: string;
   /** A estadia que o dono do imóvel cancelou. */
   stayId?: string;
+  /** A visita a que o dono faltou ou que cancelou depois de confirmar. */
+  visitId?: string;
   reason: string;
 }
 
@@ -32,6 +34,7 @@ export interface ProviderStrikeInput {
 function reservationOf(strike: ProviderStrikeInput): Record<string, string> {
   if (strike.bookingId) return { bookingId: strike.bookingId };
   if (strike.stayId) return { stayId: strike.stayId };
+  if (strike.visitId) return { visitId: strike.visitId };
   return { serviceBookingId: strike.serviceBookingId ?? '' };
 }
 

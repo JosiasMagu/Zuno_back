@@ -15,7 +15,9 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../../shared/db/prisma.service';
+import { ChatService } from '../../chat/services/chat.service';
 import { PushService } from '../../../shared/push/push.service';
+import { ReplyReviewDto } from '../dto/reply-review.dto';
 import { CreateReviewDto } from '../dto/create-review.dto';
 import { FindReviewsQueryDto } from '../dto/find-reviews-query.dto';
 import { ReviewPresenter } from '../presenters/review.presenter';
@@ -85,7 +87,87 @@ export class ReviewsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly push: PushService,
+    private readonly chat: ChatService,
   ) {}
+
+  /**
+   * O comentário de um cliente chega também ao dono, como mensagem na
+   * conversa do anúncio. Corre depois de a avaliação estar gravada; se
+   * falhar, fica no log.
+   */
+  private async postReviewToChat(
+    authorId: string,
+    subject: { equipmentId?: string; serviceId?: string; propertyId?: string },
+    rating: number,
+    comment: string | null | undefined,
+  ): Promise<void> {
+    const text = comment?.trim();
+    if (!text) return;
+    try {
+      const stars = '⭐'.repeat(Math.min(5, Math.max(1, Math.round(rating))));
+      await this.chat.startConversation(authorId, {
+        ...subject,
+        firstMessage: `${stars} Avaliação (${rating}/5)\n${text}`,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Avaliação sem mensagem no chat: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Quem foi avaliado responde publicamente: o dono, a uma avaliação de
+   * cliente; o cliente, a uma avaliação do dono. Pode voltar a editar.
+   */
+  async reply(userId: string, reviewId: string, dto: ReplyReviewDto) {
+    const review = await this.prisma.review.findUnique({
+      where: { id: reviewId },
+      include: {
+        author: { select: { ...AUTHOR_SELECT, pushToken: true } },
+        booking: { select: { ownerId: true, clientId: true } },
+        serviceBooking: { select: { providerId: true, clientId: true } },
+        stay: { select: { ownerId: true, clientId: true } },
+      },
+    });
+    if (!review) throw new NotFoundException('Avaliação não encontrada.');
+
+    const byClient = review.authorRole === ReviewAuthorRole.CLIENT;
+    const reviewed = byClient
+      ? (review.booking?.ownerId ??
+        review.serviceBooking?.providerId ??
+        review.stay?.ownerId)
+      : (review.booking?.clientId ??
+        review.serviceBooking?.clientId ??
+        review.stay?.clientId);
+    if (reviewed !== userId) {
+      throw new ForbiddenException(
+        'Só quem foi avaliado pode responder a esta avaliação.',
+      );
+    }
+
+    const updated = await this.prisma.review.update({
+      where: { id: reviewId },
+      data: { reply: dto.reply, repliedAt: new Date() },
+      include: { author: { select: AUTHOR_SELECT } },
+    });
+
+    if (review.author.pushToken) {
+      this.push
+        .send({
+          to: review.author.pushToken,
+          title: '💬 Responderam à sua avaliação',
+          body: dto.reply.substring(0, 100),
+          data: { type: 'review_reply', reviewId },
+        })
+        .catch(() => {});
+    }
+
+    return {
+      message: 'Resposta publicada.',
+      data: ReviewPresenter.toItem(updated),
+    };
+  }
 
   private async notifyReviewTarget(
     targetUserId: string,
@@ -211,6 +293,14 @@ export class ReviewsService {
         ? booking.ownerId
         : booking.clientId;
     void this.notifyReviewTarget(targetUserId, dto.rating, review.id);
+    if (dto.authorRole === ReviewAuthorRole.CLIENT) {
+      void this.postReviewToChat(
+        userId,
+        { equipmentId: booking.equipmentId },
+        dto.rating,
+        dto.comment,
+      );
+    }
 
     return {
       message: 'Avaliação submetida com sucesso.',
@@ -293,6 +383,14 @@ export class ReviewsService {
         ? booking.providerId
         : booking.clientId;
     void this.notifyReviewTarget(targetUserId, dto.rating, review.id);
+    if (dto.authorRole === ReviewAuthorRole.CLIENT) {
+      void this.postReviewToChat(
+        userId,
+        { serviceId: booking.serviceId },
+        dto.rating,
+        dto.comment,
+      );
+    }
 
     return {
       message: 'Avaliação submetida com sucesso.',
@@ -374,6 +472,14 @@ export class ReviewsService {
       dto.rating,
       review.id,
     );
+    if (byClient) {
+      void this.postReviewToChat(
+        userId,
+        { propertyId: stay.propertyId },
+        dto.rating,
+        dto.comment,
+      );
+    }
 
     return {
       message: 'Avaliação submetida com sucesso.',

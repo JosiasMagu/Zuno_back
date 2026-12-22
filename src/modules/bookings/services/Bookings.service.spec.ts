@@ -31,6 +31,15 @@ import { EscrowRefundService } from '../../payments/services/escrow-refund.servi
 import { LedgerService } from '../../payments/services/ledger.service';
 import { PayoutsService } from '../../payments/services/payouts.service';
 
+// O desconto de boas-vindas tem testes próprios; aqui ninguém o tem.
+jest.mock('../../../shared/promotions/welcome-offer', () => ({
+  applyWelcomeOffer: (
+    _tx: unknown,
+    _clientId: string,
+    price: { totalAmount: number },
+  ) => Promise.resolve({ discountAmount: 0, totalAmount: price.totalAmount }),
+}));
+
 // FACTORIES DE DADOS DE TESTE
 // Centralizar a construcao de dados evita repeticao e torna os testes legiveis.
 
@@ -2276,13 +2285,9 @@ describe('BookingsService', () => {
       };
       expect(data.rentalAmount).toBe(0.3);
       expect(data.depositAmount).toBe(0.2);
-      expect(data.totalAmount).toBe(
-        Number(
-          new Prisma.Decimal(data.rentalAmount)
-            .plus(data.depositAmount)
-            .plus(data.platformFee),
-        ),
-      );
+      // A comissão sai da parte do dono, não se soma ao que o cliente paga.
+      expect(data.platformFee).toBe(0.03);
+      expect(data.totalAmount).toBe(0.5);
     });
 
     it('dá à reserva 24 horas para ser paga', async () => {
