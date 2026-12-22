@@ -56,6 +56,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     AuthService,
     SessionsService,
     PasswordConfirmationService,
+    PasswordHasher,
     UsernameService,
     JwtModule,
     RolesGuard,

@@ -30,6 +30,9 @@ model User {
   /// Até quando os pagamentos para esta conta esperam, depois de ela ter sido
   /// recuperada por SMS.
   payoutsHeldUntil       DateTime?
+  /// Quando o dono eliminou a conta. Os dados pessoais foram apagados; a
+  /// linha fica pelos pagamentos, pelo ledger e pela auditoria.
+  deletedAt              DateTime?
   /// A nota da conta como provider: o que os clientes disseram dos alugueres
   /// e dos serviços dela. Na base, as colunas mantêm o nome antigo.
   providerRating        Decimal?  @map("totalRating") @db.Decimal(3, 2)
@@ -1211,6 +1214,7 @@ enum AuditAction {
   AUTH_PASSWORD_RESET
   AUTH_PASSWORD_CONFIRMATION_FAILED
   USER_PAYOUT_NUMBER_CHANGED
+  USER_DELETED
   PAYMENT_DECLARED
   SERVICE_BOOKING_EXPIRED
   BOOKING_EXPIRED

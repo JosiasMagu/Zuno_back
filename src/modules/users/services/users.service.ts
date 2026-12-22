@@ -359,11 +359,23 @@ export class UsersService {
   async reactivate(adminId: string, targetUserId: string) {
     const target = await this.prisma.user.findUnique({
       where: { id: targetUserId },
-      select: { id: true, isActive: true, role: true, name: true },
+      select: {
+        id: true,
+        isActive: true,
+        role: true,
+        name: true,
+        deletedAt: true,
+      },
     });
 
     if (!target) {
       throw new NotFoundException('Utilizador não encontrado.');
+    }
+
+    if (target.deletedAt) {
+      throw new BadRequestException(
+        'Esta conta foi eliminada pelo dono e não pode ser reactivada.',
+      );
     }
 
     if (target.isActive) {

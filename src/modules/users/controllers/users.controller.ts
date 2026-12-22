@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  HttpCode,
   Get,
   Param,
   Patch,
@@ -30,15 +31,20 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { ChangePayoutNumberDto } from '../dto/change-payout-number.dto';
+import { DeleteAccountDto } from '../dto/delete-account.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';
 import { SavePushTokenDto } from '../dto/save-push-token.dto';
 import { SuspendUserDto } from '../dto/suspend-user.dto';
+import { AccountDeletionService } from '../services/account-deletion.service';
 import { UsersService } from '../services/users.service';
 
 @ApiTags('Users')
 @Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly accountDeletion: AccountDeletionService,
+  ) {}
 
   @UseGuards(JwtAuthGuard)
   @Get('me')
@@ -141,6 +147,41 @@ export class UsersController {
     @Body() dto: ChangePayoutNumberDto,
   ) {
     return this.usersService.changePayoutNumber(user.id, user.sessionId, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me/deletion')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'O que ainda impede eliminar a conta',
+    description:
+      'Reservas, estadias, serviços ou visitas em curso, dinheiro retido e pagamentos por receber.',
+  })
+  @ApiResponse({ status: 200, description: '{ canDelete, blockers[] }.' })
+  deletionCheck(@CurrentUser() user: { id: string }) {
+    return this.accountDeletion.check(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('me/delete')
+  @HttpCode(200)
+  @ApiBearerAuth('access-token')
+  @Throttle({ global: { ttl: 60_000, limit: 5 } })
+  @ApiOperation({
+    summary: 'Eliminar a conta',
+    description:
+      'Exige a password actual. Apaga os dados pessoais, retira os anúncios e termina as sessões. Pagamentos, ledger e auditoria ficam, sem os dados pessoais.',
+  })
+  @ApiBody({ type: DeleteAccountDto })
+  @ApiResponse({ status: 200, description: 'Conta eliminada.' })
+  @ApiResponse({ status: 400, description: 'Password actual incorrecta.' })
+  @ApiResponse({ status: 403, description: 'Conta de administrador.' })
+  @ApiResponse({
+    status: 409,
+    description: 'Há coisas em curso (details.blockers).',
+  })
+  deleteMe(@CurrentUser() user: { id: string }, @Body() dto: DeleteAccountDto) {
+    return this.accountDeletion.delete(user.id, dto.currentPassword);
   }
 
   @UseGuards(JwtAuthGuard)

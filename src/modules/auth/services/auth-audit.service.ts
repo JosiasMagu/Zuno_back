@@ -9,7 +9,8 @@ export type LoginFailureReason = 'WRONG_PASSWORD' | 'ACCOUNT_SUSPENDED';
 /** Operações que pedem a password actual a quem já tem sessão. */
 export type PasswordProtectedOperation =
   | 'PASSWORD_CHANGE'
-  | 'PAYOUT_NUMBER_CHANGE';
+  | 'PAYOUT_NUMBER_CHANGE'
+  | 'ACCOUNT_DELETION';
 
 function originMetadata(origin: SessionOrigin) {
   return {
