@@ -9,6 +9,7 @@ import { Logger as PinoLogger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { applyApiPrefix } from './shared/http/api-prefix';
+import { TranslateResponseInterceptor } from './shared/i18n/translate-response.interceptor';
 import { corsOrigin } from './shared/http/cors';
 import { initSentry } from './shared/sentry/sentry';
 
@@ -48,6 +49,8 @@ async function bootstrap() {
   app.enableCors({ origin: corsOrigin(allowedOrigins), credentials: true });
 
   app.useGlobalFilters(new HttpExceptionFilter());
+  // Messages leave in the language of the request's Accept-Language.
+  app.useGlobalInterceptors(new TranslateResponseInterceptor());
 
   app.useGlobalPipes(
     new ValidationPipe({

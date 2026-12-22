@@ -73,7 +73,7 @@ import { UpdateBookingStatusDto } from '../dto/update-booking-status.dto';
 import { BookingPresenter } from '../presenters/booking.presenter';
 
 const BOOKING_CHANGED =
-  'A reserva mudou de estado enquanto o pedido era tratado. Actualiza e tenta de novo.';
+  'A reserva mudou de estado enquanto o pedido era tratado. Actualize e tente de novo.';
 
 /** Quantas reservas cada job trata de cada vez. */
 const JOB_BATCH_SIZE = 50;
@@ -392,7 +392,7 @@ export class BookingsService {
       booking.clientId === userId ||
       booking.ownerId === userId;
     if (!canView)
-      throw new ForbiddenException('Não tens permissão para ver esta reserva.');
+      throw new ForbiddenException('Não tem permissão para ver esta reserva.');
 
     return {
       message: 'Reserva obtida com sucesso.',
@@ -428,7 +428,7 @@ export class BookingsService {
       user.role === UserRole.ADMIN || booking.ownerId === userId;
     if (!canConfirm)
       throw new ForbiddenException(
-        'Não tens permissão para confirmar esta reserva.',
+        'Não tem permissão para confirmar esta reserva.',
       );
 
     this.assertConfirmable(booking.status);
@@ -436,7 +436,7 @@ export class BookingsService {
 
     const updatedBooking = await this.runSerializable(
       (tx) => this.applyConfirmation(tx, booking),
-      'Outra confirmação está em curso para este equipamento. Tenta novamente.',
+      'Outra confirmação está em curso para este equipamento. Tente novamente.',
     );
 
     if (booking.client.pushToken) {
@@ -444,7 +444,7 @@ export class BookingsService {
         .send({
           to: booking.client.pushToken,
           title: '✅ Reserva confirmada',
-          body: `${booking.owner.name} confirmou a tua reserva de "${booking.equipment.title}"`,
+          body: `${booking.owner.name} confirmou a sua reserva de "${booking.equipment.title}"`,
           data: { type: 'booking', bookingId: booking.id },
         })
         .catch(() => {});
@@ -476,7 +476,7 @@ export class BookingsService {
 
     if (!isAdmin && !cancelledByClient && !cancelledByProvider) {
       throw new ForbiddenException(
-        'Não tens permissão para cancelar esta reserva.',
+        'Não tem permissão para cancelar esta reserva.',
       );
     }
 
@@ -535,7 +535,7 @@ export class BookingsService {
       user.role === UserRole.ADMIN || booking.ownerId === userId;
     if (!canComplete)
       throw new ForbiddenException(
-        'Não tens permissão para concluir esta reserva.',
+        'Não tem permissão para concluir esta reserva.',
       );
 
     this.assertReturnable(booking.status);
@@ -738,8 +738,8 @@ export class BookingsService {
         to: booking.client.pushToken,
         title: 'Reserva expirada',
         body: paymentWasDeclared
-          ? `Não foi possível confirmar o pagamento de "${title}" e a reserva expirou. Se pagaste, contacta o suporte com a referência M-Pesa.`
-          : `A tua reserva de "${title}" expirou porque o pagamento não foi feito a tempo.`,
+          ? `Não foi possível confirmar o pagamento de "${title}" e a reserva expirou. Se pagou, contacte o suporte com a referência M-Pesa.`
+          : `A sua reserva de "${title}" expirou porque o pagamento não foi feito a tempo.`,
         data: { type: 'booking', bookingId },
       })
       .catch(() => {});
@@ -756,7 +756,7 @@ export class BookingsService {
         .send({
           to: booking.client.pushToken,
           title: '🎉 Aluguer concluído',
-          body: `O aluguer de "${booking.equipment.title}" foi concluído e o teu depósito será devolvido. Deixa a tua avaliação!`,
+          body: `O aluguer de "${booking.equipment.title}" foi concluído e o seu depósito será devolvido. Deixe a sua avaliação!`,
           data: { type: 'booking', bookingId: booking.id },
         })
         .catch(() => {});
@@ -804,7 +804,7 @@ export class BookingsService {
 
     if (equipment.ownerId === clientId) {
       throw new BadRequestException(
-        'Não podes reservar o teu próprio equipamento.',
+        'Não pode reservar o seu próprio equipamento.',
       );
     }
   }
@@ -834,13 +834,13 @@ export class BookingsService {
 
     if (endDate <= startDate) {
       throw new BadRequestException(
-        'A data final deve ser maior que a data inicial.',
+        'A data final tem de ser depois da data inicial.',
       );
     }
 
     const totalDays = this.calculateTotalDays(startDate, endDate);
     if (totalDays < 1) {
-      throw new BadRequestException('A reserva deve ter pelo menos 1 dia.');
+      throw new BadRequestException('A reserva tem de ter pelo menos 1 dia.');
     }
 
     if (totalDays > BOOKING_MAX_DAYS) {
@@ -1001,13 +1001,13 @@ export class BookingsService {
     if (unpaidDaysHere + booking.totalDays > UNPAID_DAYS_PER_LISTING) {
       throw ApiErrors.badRequest(
         ErrorCode.BOOKING_TOO_MANY_UNPAID,
-        `Já tens ${unpaidDaysHere} dias reservados e por pagar neste equipamento. Paga ou cancela antes de reservares mais.`,
+        `Já tem ${unpaidDaysHere} dias reservados e por pagar neste equipamento. Pague ou cancele antes de reservar mais.`,
       );
     }
     if (unpaid.length >= UNPAID_BOOKINGS_PER_CLIENT) {
       throw ApiErrors.badRequest(
         ErrorCode.BOOKING_TOO_MANY_UNPAID,
-        `Tens ${unpaid.length} reservas por pagar. Paga ou cancela alguma antes de fazeres outra.`,
+        `Tem ${unpaid.length} reservas por pagar. Pague ou cancele alguma antes de fazer outra.`,
       );
     }
   }
@@ -1015,7 +1015,7 @@ export class BookingsService {
   private assertConfirmable(status: BookingStatus | undefined) {
     if (status !== BookingStatus.PENDING) {
       throw new BadRequestException(
-        'Apenas reservas pendentes podem ser confirmadas.',
+        'Só reservas pendentes podem ser confirmadas.',
       );
     }
   }
@@ -1094,7 +1094,7 @@ export class BookingsService {
   private assertReturnable(status: BookingStatus | undefined) {
     if (status !== BookingStatus.ACTIVE) {
       throw new BadRequestException(
-        'Apenas reservas ativas (entrega confirmada) podem ser concluídas.',
+        'Só reservas activas (entrega confirmada) podem ser concluídas.',
       );
     }
   }
@@ -1202,7 +1202,7 @@ export class BookingsService {
       status !== BookingStatus.CONFIRMED
     ) {
       throw new BadRequestException(
-        'Apenas reservas pendentes ou confirmadas podem ser canceladas.',
+        'Só reservas pendentes ou confirmadas podem ser canceladas.',
       );
     }
   }
@@ -1301,7 +1301,7 @@ export class BookingsService {
     if (payment?.status === PaymentStatus.HELD) {
       throw ApiErrors.badRequest(
         ErrorCode.BOOKING_RENTAL_STARTED,
-        'O aluguer já começou e a reserva já não pode ser cancelada. Se houve um problema com a entrega, abre uma disputa.',
+        'O aluguer já começou e a reserva já não pode ser cancelada. Se houve um problema com a entrega, abra uma disputa.',
       );
     }
   }
@@ -1374,7 +1374,7 @@ export class BookingsService {
         direction: LedgerDirection.OUTFLOW,
         party: LedgerParty.CLIENT,
         amount: clientRefund,
-        reason: `Reembolso de cancelamento tardio (retenção de ${LATE_CANCELLATION_RETENTION_PERCENT}% do rental).`,
+        reason: `Reembolso de cancelamento tardio (retenção de ${LATE_CANCELLATION_RETENTION_PERCENT}% do aluguer).`,
         actorId,
       },
       {
@@ -1382,7 +1382,7 @@ export class BookingsService {
         direction: LedgerDirection.OUTFLOW,
         party: LedgerParty.PROVIDER,
         amount: providerCompensation,
-        reason: 'Compensação ao provider por cancelamento tardio do cliente.',
+        reason: 'Compensação ao fornecedor por cancelamento tardio do cliente.',
         actorId,
       },
       {
@@ -1390,7 +1390,7 @@ export class BookingsService {
         direction: LedgerDirection.OUTFLOW,
         party: LedgerParty.PLATFORM,
         amount: platformCut,
-        reason: 'Platform fee sobre a retenção de cancelamento tardio.',
+        reason: 'Comissão da Zuno sobre a retenção de cancelamento tardio.',
         actorId,
       },
     ]);
@@ -1456,7 +1456,7 @@ export class BookingsService {
 
     const body = cancelledByClient
       ? `${booking.client.name} cancelou a reserva de "${booking.equipment.title}"`
-      : `${booking.owner.name} cancelou a tua reserva de "${booking.equipment.title}"`;
+      : `${booking.owner.name} cancelou a sua reserva de "${booking.equipment.title}"`;
 
     this.push
       .send({

@@ -159,7 +159,7 @@ describe('Chat E2E', () => {
 
       expect(response.status).toBe(429);
       expect(response.body.message).toBe(
-        'Abriste muitas conversas novas hoje. O limite são 20 por dia.',
+        'Abriu muitas conversas novas hoje. O limite são 20 por dia.',
       );
       expect(await prisma().conversation.count()).toBe(
         NEW_CONVERSATIONS_PER_DAY,

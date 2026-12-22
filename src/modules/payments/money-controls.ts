@@ -97,7 +97,7 @@ export function assertNotPartyToPayment(
   if (adminId === payment.clientId || adminId === payment.ownerId) {
     throw ApiErrors.forbidden(
       ErrorCode.MONEY_CONTROL_VIOLATION,
-      'Um admin não decide sobre o dinheiro de uma reserva em que é cliente ou dono. Pede a outro admin.',
+      'Um admin não decide sobre o dinheiro de uma reserva em que é cliente ou dono. Peça a outro admin.',
     );
   }
 }
@@ -113,7 +113,7 @@ export function assertNotPayee(
   if (userId === payment.ownerId) {
     throw ApiErrors.forbidden(
       ErrorCode.MONEY_CONTROL_VIOLATION,
-      'Quem recebe este pagamento não o pode liberar, mesmo sendo admin.',
+      'Quem recebe este pagamento não o pode libertar, mesmo sendo admin.',
     );
   }
 }
@@ -126,7 +126,7 @@ export function assertNotOwnPayout(
   if (adminId === payout.recipientId) {
     throw ApiErrors.forbidden(
       ErrorCode.MONEY_CONTROL_VIOLATION,
-      'Um admin não aprova nem executa um payout para si próprio.',
+      'Um admin não aprova nem regista um envio para si próprio.',
     );
   }
 }
@@ -145,7 +145,7 @@ export function assertFourEyes(
   if (enabled && payment.heldById === adminId) {
     throw ApiErrors.forbidden(
       ErrorCode.MONEY_CONTROL_VIOLATION,
-      'Quem confirmou a entrada deste dinheiro não pode aprovar nem executar a saída dele. Pede a outro admin.',
+      'Quem confirmou a entrada deste dinheiro não pode aprovar nem registar a saída dele. Peça a outro admin.',
     );
   }
 }

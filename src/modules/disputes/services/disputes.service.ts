@@ -163,7 +163,7 @@ const RESOLUTION_TIMEOUT_MS = 8000;
 
 /** Resposta a quem perdeu a corrida numa resolução: outro pedido chegou primeiro. */
 const resolutionConflict = writeConflict(
-  'Outro pedido mexeu nesta disputa ou no pagamento dela ao mesmo tempo. Actualiza e tenta de novo.',
+  'Outro pedido mexeu nesta disputa ou no pagamento dela ao mesmo tempo. Actualize e tente de novo.',
 );
 
 /** Estados em que a disputa espera pela resposta da outra parte. */
@@ -187,12 +187,12 @@ const JOB_BATCH_SIZE = 50;
 
 const ALREADY_OPEN = 'Já existe uma disputa aberta nesta reserva.';
 const DISPUTE_LIMIT_REACHED =
-  'Já abriste o máximo de disputas deste tipo nesta reserva.';
+  'Já abriu o máximo de disputas deste tipo nesta reserva.';
 const RESPONSE_CLOSED = 'Esta disputa já não aceita resposta.';
 
 /** Resposta a quem perdeu a corrida: a reserva mudou enquanto a disputa era aberta. */
 const openingConflict = writeConflict(
-  'A reserva mudou de estado enquanto abrias a disputa. Actualiza e tenta de novo.',
+  'A reserva mudou de estado enquanto abria a disputa. Actualize e tente de novo.',
 );
 
 @Injectable()
@@ -221,7 +221,7 @@ export class DisputesService {
     const targets = [bookingId, serviceBookingId, stayId].filter(Boolean);
     if (targets.length !== 1) {
       throw new BadRequestException(
-        'Forneça exactamente um de bookingId, serviceBookingId ou stayId.',
+        'Indique exactamente um de bookingId, serviceBookingId ou stayId.',
       );
     }
 
@@ -255,22 +255,20 @@ export class DisputesService {
     }
 
     if (!booking.payment) {
-      throw new BadRequestException(
-        'Esta reserva ainda não possui pagamento associado.',
-      );
+      throw new BadRequestException('Esta reserva ainda não tem pagamento.');
     }
 
     const payment = booking.payment;
 
     if (payment.id !== paymentId) {
       throw new BadRequestException(
-        'O pagamento informado não corresponde à reserva.',
+        'O pagamento indicado não corresponde à reserva.',
       );
     }
 
     if (booking.clientId !== userId && booking.ownerId !== userId) {
       throw new ForbiddenException(
-        'Não tens permissão para abrir disputa nesta reserva.',
+        'Não tem permissão para abrir uma disputa nesta reserva.',
       );
     }
 
@@ -285,7 +283,7 @@ export class DisputesService {
 
     if (payment.status !== PaymentStatus.HELD) {
       throw new BadRequestException(
-        'O estado atual do pagamento não permite abrir disputa.',
+        'O estado actual do pagamento não permite abrir uma disputa.',
       );
     }
 
@@ -357,22 +355,20 @@ export class DisputesService {
     }
 
     if (!stay.payment) {
-      throw new BadRequestException(
-        'Esta estadia ainda não possui pagamento associado.',
-      );
+      throw new BadRequestException('Esta estadia ainda não tem pagamento.');
     }
 
     const payment = stay.payment;
 
     if (payment.id !== paymentId) {
       throw new BadRequestException(
-        'O pagamento informado não corresponde à estadia.',
+        'O pagamento indicado não corresponde à estadia.',
       );
     }
 
     if (stay.clientId !== userId && stay.ownerId !== userId) {
       throw new ForbiddenException(
-        'Não tens permissão para abrir disputa nesta estadia.',
+        'Não tem permissão para abrir uma disputa nesta estadia.',
       );
     }
 
@@ -387,7 +383,7 @@ export class DisputesService {
 
     if (payment.status !== PaymentStatus.HELD) {
       throw new BadRequestException(
-        'O estado atual do pagamento não permite abrir disputa.',
+        'O estado actual do pagamento não permite abrir uma disputa.',
       );
     }
 
@@ -451,22 +447,20 @@ export class DisputesService {
     }
 
     if (!booking.payment) {
-      throw new BadRequestException(
-        'Esta reserva ainda não possui pagamento associado.',
-      );
+      throw new BadRequestException('Esta reserva ainda não tem pagamento.');
     }
 
     const payment = booking.payment;
 
     if (payment.id !== paymentId) {
       throw new BadRequestException(
-        'O pagamento informado não corresponde à reserva.',
+        'O pagamento indicado não corresponde à reserva.',
       );
     }
 
     if (booking.clientId !== userId && booking.providerId !== userId) {
       throw new ForbiddenException(
-        'Não tens permissão para abrir disputa nesta reserva.',
+        'Não tem permissão para abrir uma disputa nesta reserva.',
       );
     }
 
@@ -481,7 +475,7 @@ export class DisputesService {
 
     if (payment.status !== PaymentStatus.HELD) {
       throw new BadRequestException(
-        'O estado atual do pagamento não permite abrir disputa.',
+        'O estado actual do pagamento não permite abrir uma disputa.',
       );
     }
 
@@ -547,7 +541,7 @@ export class DisputesService {
 
     if (Boolean(bookingId) === Boolean(stayId)) {
       throw new BadRequestException(
-        'Forneça exactamente um de bookingId ou stayId.',
+        'Indique exactamente um de bookingId ou stayId.',
       );
     }
 
@@ -572,7 +566,7 @@ export class DisputesService {
 
     if (booking.status !== BookingStatus.ACTIVE) {
       throw new BadRequestException(
-        'O depósito só pode ser reclamado enquanto a reserva está ativa (antes de confirmar a devolução).',
+        'O depósito só pode ser reclamado enquanto a reserva está activa (antes de confirmar a devolução).',
       );
     }
 
@@ -584,7 +578,7 @@ export class DisputesService {
 
     if (!payment || !RENTAL_PAID_OUT_STATUSES.includes(payment.status)) {
       throw new BadRequestException(
-        'O estado atual do pagamento não permite reclamar o depósito.',
+        'O estado actual do pagamento não permite reclamar o depósito.',
       );
     }
 
@@ -695,7 +689,7 @@ export class DisputesService {
 
     if (!payment || !RENTAL_PAID_OUT_STATUSES.includes(payment.status)) {
       throw new BadRequestException(
-        'O estado atual do pagamento não permite reclamar a caução.',
+        'O estado actual do pagamento não permite reclamar a caução.',
       );
     }
 
@@ -852,7 +846,7 @@ export class DisputesService {
       parties.ownerId === userId;
 
     if (!canAccess) {
-      throw new ForbiddenException('Não tens permissão para ver esta disputa.');
+      throw new ForbiddenException('Não tem permissão para ver esta disputa.');
     }
 
     return {
@@ -913,7 +907,7 @@ export class DisputesService {
 
     if (!isRespondent && !(await this.isAdmin(userId))) {
       throw new ForbiddenException(
-        'Não tens permissão para responder a esta disputa.',
+        'Não tem permissão para responder a esta disputa.',
       );
     }
 
@@ -1197,7 +1191,7 @@ export class DisputesService {
           where: { id: disputeId },
           data: {
             status: DisputeStatus.RESOLVED_OWNER,
-            resolution: 'Resolvido a favor do owner.',
+            resolution: 'Resolvido a favor do fornecedor.',
             ...this.closedBy(userId),
           },
           include: DISPUTE_FULL_INCLUDE,
@@ -1222,7 +1216,7 @@ export class DisputesService {
     void this.notifier.resolved(disputeId);
 
     return {
-      message: 'Disputa resolvida a favor do owner.',
+      message: 'Disputa resolvida a favor do fornecedor.',
       data: DisputePresenter.toDetails(updatedDispute),
     };
   }
@@ -1284,7 +1278,7 @@ export class DisputesService {
     void this.notifier.resolved(disputeId);
 
     return {
-      message: 'Disputa resolvida parcialmente com sucesso.',
+      message: 'Disputa resolvida em parte.',
       data: DisputePresenter.toDetails(updatedDispute),
     };
   }
@@ -1354,7 +1348,7 @@ export class DisputesService {
 
     if (fresh?.status !== PaymentStatus.HELD) {
       throw new BadRequestException(
-        'O estado atual do pagamento não permite abrir disputa.',
+        'O estado actual do pagamento não permite abrir uma disputa.',
       );
     }
   }
@@ -1629,7 +1623,7 @@ export class DisputesService {
       outflow(
         LedgerParty.PROVIDER,
         providerPayout,
-        'Rental liberado ao provider por disputa resolvida a seu favor.',
+        'Aluguer libertado ao fornecedor por disputa resolvida a seu favor.',
       ),
     );
 
@@ -1639,7 +1633,7 @@ export class DisputesService {
         outflow(
           LedgerParty.PLATFORM,
           platformTake,
-          'Platform fee retida na resolução da disputa.',
+          'Comissão da Zuno retida na resolução da disputa.',
         ),
       );
     }
@@ -1671,7 +1665,7 @@ export class DisputesService {
       outflow(
         LedgerParty.PROVIDER,
         depositAmount,
-        'Depósito atribuído ao provider por disputa de dano resolvida a seu favor.',
+        'Depósito atribuído ao fornecedor por disputa de dano resolvida a seu favor.',
       ),
     );
 
@@ -1771,14 +1765,14 @@ export class DisputesService {
       outflow(
         LedgerParty.CLIENT,
         refundAmount,
-        `Reembolso parcial de ${refundPercent}% do rental por disputa.`,
+        `Reembolso parcial de ${refundPercent}% do aluguer por disputa.`,
       ),
       ...(providerPayout > 0
         ? [
             outflow(
               LedgerParty.PROVIDER,
               providerPayout,
-              'Rental remanescente liberado ao provider na resolução parcial.',
+              'Resto do aluguer libertado ao fornecedor na resolução parcial.',
             ),
           ]
         : []),
@@ -1787,7 +1781,7 @@ export class DisputesService {
             outflow(
               LedgerParty.PLATFORM,
               platformRetained,
-              'Platform fee retida na resolução parcial.',
+              'Comissão da Zuno retida na resolução parcial.',
             ),
           ]
         : []),
@@ -1844,7 +1838,7 @@ export class DisputesService {
             outflow(
               LedgerParty.PROVIDER,
               providerPart,
-              'Parte do depósito atribuída ao provider por dano.',
+              'Parte do depósito atribuída ao fornecedor por dano.',
             ),
           ]
         : []),
@@ -1981,7 +1975,7 @@ export class DisputesService {
 
     if (urls.some((url) => !isOwnEvidence(url, { cloudName, userId }))) {
       throw new BadRequestException(
-        'As provas têm de ser fotos que carregaste em /disputes/upload-evidence.',
+        'As provas têm de ser fotos que carregou em /disputes/upload-evidence.',
       );
     }
   }
@@ -2003,7 +1997,7 @@ export class DisputesService {
 
     if (!user || user.role !== UserRole.ADMIN) {
       throw new ForbiddenException(
-        'Não tens permissão para executar esta operação.',
+        'Não tem permissão para fazer esta operação.',
       );
     }
   }

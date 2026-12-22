@@ -60,7 +60,7 @@ export class EquipmentPhotosService {
 
     if (!canManage) {
       throw new ForbiddenException(
-        'Não tens permissão para adicionar fotos a este equipamento.',
+        'Não tem permissão para adicionar fotos a este equipamento.',
       );
     }
 
@@ -136,7 +136,7 @@ export class EquipmentPhotosService {
 
     if (files.length > 5) {
       throw new BadRequestException(
-        'Máximo de 5 fotos por upload. Faz uploads separados para mais.',
+        'Máximo de 5 fotos por envio. Faça envios separados para mais.',
       );
     }
 
@@ -168,7 +168,7 @@ export class EquipmentPhotosService {
 
     if (!canManage) {
       throw new ForbiddenException(
-        'Não tens permissão para adicionar fotos a este equipamento.',
+        'Não tem permissão para adicionar fotos a este equipamento.',
       );
     }
 
@@ -177,7 +177,7 @@ export class EquipmentPhotosService {
 
     if (files.length > remaining) {
       throw new BadRequestException(
-        `Só podes adicionar mais ${remaining} foto(s). O equipamento já tem ${currentCount}.`,
+        `Só pode adicionar mais ${remaining} foto(s). O equipamento já tem ${currentCount}.`,
       );
     }
 
@@ -261,7 +261,7 @@ export class EquipmentPhotosService {
       user.role === UserRole.ADMIN || equipment.ownerId === userId;
 
     if (!canManage) {
-      throw new ForbiddenException('Não tens permissão para esta operação.');
+      throw new ForbiddenException('Não tem permissão para esta operação.');
     }
 
     // Remove isPrimary de todas e define na seleccionada - dentro de transaccao
@@ -315,7 +315,7 @@ export class EquipmentPhotosService {
       user.role === UserRole.ADMIN || equipment.ownerId === userId;
 
     if (!canManage) {
-      throw new ForbiddenException('Não tens permissão para apagar esta foto.');
+      throw new ForbiddenException('Não tem permissão para apagar esta foto.');
     }
 
     // Apaga no Cloudinary e na base de dados em paralelo

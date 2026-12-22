@@ -47,6 +47,7 @@ export class CategoriesService {
 
   async create(adminId: string, dto: CreateCategoryDto) {
     const name = dto.name.trim();
+    const nameEn = dto.nameEn?.trim() || null;
     const slug = this.slugify(name);
     const iconUrl = dto.iconUrl?.trim() || null;
     const parentId = dto.parentId?.trim() || null;
@@ -63,7 +64,7 @@ export class CategoriesService {
     }
 
     const category = await this.prisma.category.create({
-      data: { name, slug, iconUrl, parentId, isActive: true, kind },
+      data: { name, nameEn, slug, iconUrl, parentId, isActive: true, kind },
       include: WITH_PARENT,
     });
 
@@ -173,6 +174,11 @@ export class CategoriesService {
       data.slug = slug;
     }
 
+    if (dto.nameEn !== undefined) {
+      // null ou vazio tiram o nome em inglês.
+      data.nameEn = dto.nameEn?.trim() || null;
+    }
+
     if (dto.iconUrl !== undefined) {
       // null ou vazio tiram o ícone.
       data.iconUrl = dto.iconUrl?.trim() || null;
@@ -234,7 +240,7 @@ export class CategoriesService {
     });
 
     return {
-      message: 'Categoria atualizada com sucesso.',
+      message: 'Categoria actualizada com sucesso.',
       data: category,
     };
   }
@@ -289,7 +295,7 @@ export class CategoriesService {
     throw new BadRequestException(
       taken.isActive
         ? 'Já existe uma categoria com esse nome.'
-        : 'Já existe uma categoria desactivada com esse nome. Reactiva-a em vez de criar outra.',
+        : 'Já existe uma categoria desactivada com esse nome. Reactive-a em vez de criar outra.',
     );
   }
 
@@ -305,7 +311,7 @@ export class CategoriesService {
 
     if (!parent.isActive) {
       throw new BadRequestException(
-        'Não é permitido vincular a uma categoria pai inativa.',
+        'Não é permitido ligar a uma categoria pai inactiva.',
       );
     }
 
@@ -363,7 +369,7 @@ export class CategoriesService {
 
     if (children.some((child) => !kindFitsParent(child.kind, kind))) {
       throw new BadRequestException(
-        'Esta categoria tem subcategorias de outro tipo. Muda primeiro o tipo delas.',
+        'Esta categoria tem subcategorias de outro tipo. Mude primeiro o tipo delas.',
       );
     }
 
@@ -394,19 +400,19 @@ export class CategoriesService {
 
     if (children > 0) {
       throw new BadRequestException(
-        'Não é possível remover uma categoria que possui subcategorias ativas.',
+        'Não é possível remover uma categoria que tem subcategorias activas.',
       );
     }
 
     if (equipment > 0) {
       throw new BadRequestException(
-        'Não é possível remover uma categoria que possui equipamentos vinculados.',
+        'Não é possível remover uma categoria que tem equipamentos ligados.',
       );
     }
 
     if (services > 0) {
       throw new BadRequestException(
-        'Não é possível remover uma categoria que possui serviços vinculados.',
+        'Não é possível remover uma categoria que tem serviços ligados.',
       );
     }
   }
@@ -425,7 +431,7 @@ export class CategoriesService {
 
     if (!parent?.isActive) {
       throw new BadRequestException(
-        'A categoria pai está desactivada. Reactiva-a primeiro, ou tira esta categoria de debaixo dela.',
+        'A categoria pai está desactivada. Reactive-a primeiro, ou tire esta categoria de debaixo dela.',
       );
     }
   }

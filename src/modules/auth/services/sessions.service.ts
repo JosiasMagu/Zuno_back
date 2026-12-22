@@ -7,6 +7,7 @@ import ms, { StringValue } from 'ms';
 
 import { AuditService } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
+import { Language } from '../../../shared/i18n/translate';
 import { LiveConnections } from '../../../shared/realtime/live-connections';
 
 const REFRESH_SECRET_BYTES = 32;
@@ -25,6 +26,7 @@ const SESSION_USER_SELECT = {
   isActive: true,
   avatarUrl: true,
   bio: true,
+  language: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -115,12 +117,12 @@ export class SessionsService {
     });
 
     if (!session || session.revokedAt) {
-      throw new UnauthorizedException('Sessão inválida ou revogada.');
+      throw new UnauthorizedException('Sessão inválida ou terminada.');
     }
 
     if (session.expiresAt.getTime() <= Date.now()) {
       await this.revoke(session);
-      throw new UnauthorizedException('Refresh token expirado.');
+      throw new UnauthorizedException('A sessão expirou.');
     }
 
     if (!session.user.isActive) {
@@ -130,7 +132,7 @@ export class SessionsService {
 
     if (!this.mayRotate(session, presented.secret)) {
       await this.revokeAsCompromised(session);
-      throw new UnauthorizedException('Sessão inválida ou revogada.');
+      throw new UnauthorizedException('Sessão inválida ou terminada.');
     }
 
     const secret = this.generateSecret();
@@ -155,7 +157,7 @@ export class SessionsService {
     // Outro pedido renovou a sessão entre a leitura e a escrita. Volta-se a
     // avaliar o token uma vez, já contra o estado novo.
     if (isRetry) {
-      throw new UnauthorizedException('Sessão inválida ou revogada.');
+      throw new UnauthorizedException('Sessão inválida ou terminada.');
     }
     return this.rotate(refreshToken, true);
   }
@@ -175,7 +177,7 @@ export class SessionsService {
         this.matches(presented.secret, session.previousTokenHash));
 
     if (!ownsSession) {
-      throw new UnauthorizedException('Sessão inválida ou já revogada.');
+      throw new UnauthorizedException('Sessão inválida ou já terminada.');
     }
 
     await this.revoke(session);
@@ -230,6 +232,20 @@ export class SessionsService {
     }
 
     return session;
+  }
+
+  /**
+   * Guarda a língua da aplicação da conta, para as notificações lhe
+   * chegarem nessa língua. Corre ao lado do pedido: uma falha não o trava.
+   */
+  rememberLanguage(userId: string, language: Language): void {
+    this.prisma.user
+      .update({ where: { id: userId }, data: { language } })
+      .catch((error: unknown) =>
+        this.logger.warn(
+          `Não foi possível guardar a língua da conta ${userId}: ${String(error)}`,
+        ),
+      );
   }
 
   /** O token apresentado é o actual, ou o anterior ainda dentro da tolerância. */

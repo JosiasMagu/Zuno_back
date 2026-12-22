@@ -10,4 +10,4 @@ export const SINGLE_CATEGORY_KINDS = [
 ] as const;
 
 export const CATEGORY_KIND_MESSAGE =
-  'Escolhe se a categoria é de equipamentos ou de serviços (não pode ser das duas).';
+  'Escolha se a categoria é de equipamentos ou de serviços (não pode ser das duas).';

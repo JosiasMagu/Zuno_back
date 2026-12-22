@@ -31,16 +31,16 @@ type PaymentSubject = 'equipment' | 'service' | 'stay' | 'visit';
 /** O que o provider pode fazer quando o dinheiro entra, e o que não deve fazer se a entrada for anulada. */
 const GO_AHEAD: Record<PaymentSubject, { now: string; wait: string }> = {
   equipment: {
-    now: 'Já podes entregar o equipamento.',
-    wait: 'Não entregues o equipamento até o pagamento ser confirmado.',
+    now: 'Já pode entregar o equipamento.',
+    wait: 'Não entregue o equipamento até o pagamento ser confirmado.',
   },
   service: {
-    now: 'Já podes começar o serviço.',
-    wait: 'Não comeces o serviço até o pagamento ser confirmado.',
+    now: 'Já pode começar o serviço.',
+    wait: 'Não comece o serviço até o pagamento ser confirmado.',
   },
   stay: {
-    now: 'A estadia está garantida: prepara a casa para a entrada.',
-    wait: 'Não entregues as chaves até o pagamento ser confirmado.',
+    now: 'A estadia está garantida: prepare a casa para a entrada.',
+    wait: 'Não entregue as chaves até o pagamento ser confirmado.',
   },
   visit: {
     now: 'Confirme ou recuse a visita na app.',
@@ -100,7 +100,7 @@ export class PaymentNotifier {
             {
               pushToken: payment.client.pushToken,
               title: 'Pagamento confirmado',
-              body: `O teu pagamento de "${title}" foi confirmado e fica guardado até confirmares que correu tudo bem.`,
+              body: `O seu pagamento de "${title}" foi confirmado e fica guardado até confirmar que correu tudo bem.`,
               data,
             },
             {
@@ -143,7 +143,7 @@ export class PaymentNotifier {
       {
         pushToken: payment.owner.pushToken,
         title: 'Pagamento libertado',
-        body: `O pagamento de "${title}" foi libertado. O envio para o teu M-Pesa está a ser processado.`,
+        body: `O pagamento de "${title}" foi libertado. O envio para o seu M-Pesa está a ser processado.`,
         data,
       },
       ...(options.automatic
@@ -151,7 +151,7 @@ export class PaymentNotifier {
             {
               pushToken: payment.client.pushToken,
               title: 'Pagamento libertado',
-              body: `O prazo para confirmares ou reportares um problema em "${title}" terminou, e o pagamento foi libertado ao dono.`,
+              body: `O prazo para confirmar ou reportar um problema em "${title}" terminou, e o pagamento foi libertado ao dono.`,
               data,
             },
           ]
@@ -165,7 +165,7 @@ export class PaymentNotifier {
       {
         pushToken: payment.client.pushToken,
         title: 'Pagamento não concluído',
-        body: `O pagamento de "${title}" não foi concluído: ${reason} Podes tentar outra vez na reserva.`,
+        body: `O pagamento de "${title}" não foi concluído: ${reason} Pode tentar outra vez na reserva.`,
         data,
       },
     ]);
@@ -187,8 +187,8 @@ export class PaymentNotifier {
     return this.forPayment(paymentId, ({ title, data, payment }) => [
       {
         pushToken: payment.client.pushToken,
-        title: 'Confirma ou reporta um problema',
-        body: `Se não confirmares a recepção nem reportares um problema em "${title}" até ${when}, o pagamento é libertado ao dono.`,
+        title: 'Confirme ou reporte um problema',
+        body: `Se não confirmar a recepção nem reportar um problema em "${title}" até ${when}, o pagamento é libertado ao dono.`,
         data,
       },
     ]);
@@ -237,7 +237,7 @@ export class PaymentNotifier {
     return this.forPayout(payoutId, (payout) => ({
       pushToken: payout.recipient.pushToken,
       title: 'Dinheiro enviado',
-      body: `Enviámos ${PAYOUT_SUBJECT[payout.kind]} de ${mzn(payout.amount)} para o teu M-Pesa${payout.mpesaReference ? ` (referência ${payout.mpesaReference})` : ''}.`,
+      body: `Enviámos ${PAYOUT_SUBJECT[payout.kind]} de ${mzn(payout.amount)} para o seu M-Pesa${payout.mpesaReference ? ` (referência ${payout.mpesaReference})` : ''}.`,
       data: { type: 'payout', payoutId },
     }));
   }
@@ -246,8 +246,8 @@ export class PaymentNotifier {
   payoutFailed(payoutId: string): Promise<void> {
     return this.forPayout(payoutId, (payout) => ({
       pushToken: payout.recipient.pushToken,
-      title: 'Não conseguimos enviar o teu dinheiro',
-      body: `O envio de ${PAYOUT_SUBJECT[payout.kind]} de ${mzn(payout.amount)} falhou. Confirma o teu número de recebimento M-Pesa no perfil.`,
+      title: 'Não conseguimos enviar o seu dinheiro',
+      body: `O envio de ${PAYOUT_SUBJECT[payout.kind]} de ${mzn(payout.amount)} falhou. Confirme o seu número de recebimento M-Pesa no perfil.`,
       data: { type: 'payout', payoutId },
     }));
   }

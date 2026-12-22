@@ -331,7 +331,7 @@ describe('Payout dispatch E2E', () => {
       const response = await approveAs(secondAdmin, payout.id).expect(200);
 
       expect(response.body.message).toBe(
-        'Payout aprovado e enviado ao fornecedor.',
+        'Envio aprovado e entregue ao fornecedor de pagamentos.',
       );
       const sent = await readPayout(payout.id);
       expect(sent).toMatchObject({
@@ -487,7 +487,7 @@ describe('Payout dispatch E2E', () => {
       const execute = await executeAs(secondAdmin, payout.id);
       expect(execute.status).toBe(400);
       expect(execute.body.message).toContain(
-        'Este payout está a ser enviado pelo fornecedor.',
+        'Este envio está a ser feito pelo fornecedor de pagamentos.',
       );
       await request(actors.httpServer)
         .patch(`/api/v1/payouts/${payout.id}/fail`)

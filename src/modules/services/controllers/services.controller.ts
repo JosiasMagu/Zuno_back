@@ -228,7 +228,7 @@ export class ServicesController {
   @ApiOperation({ summary: 'Actualizar serviço' })
   @ApiParam({ name: 'id' })
   @ApiBody({ type: UpdateServiceDto })
-  @ApiResponse({ status: 200, description: 'Serviço atualizado com sucesso.' })
+  @ApiResponse({ status: 200, description: 'Serviço actualizado com sucesso.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Serviço não encontrado.' })
   update(

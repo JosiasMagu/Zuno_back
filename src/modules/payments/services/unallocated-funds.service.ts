@@ -60,7 +60,7 @@ export interface UnallocatedFromStatement {
 const NOT_FOUND = 'Registo de dinheiro por atribuir não encontrado.';
 
 const conflict = writeConflict(
-  'Outro pedido mexeu neste dinheiro ao mesmo tempo. Actualiza e tenta de novo.',
+  'Outro pedido mexeu neste dinheiro ao mesmo tempo. Actualize e tente de novo.',
 );
 
 /**
@@ -311,7 +311,7 @@ export class UnallocatedFundsService {
     if (!this.provider.transfers) {
       throw ApiErrors.badRequest(
         ErrorCode.PAYOUT_TRANSFER_UNAVAILABLE,
-        'O envio automático ainda não está ligado. Devolve por M-Pesa e regista a referência.',
+        'O envio automático ainda não está ligado. Devolva por M-Pesa e registe a referência.',
       );
     }
 
@@ -324,7 +324,7 @@ export class UnallocatedFundsService {
 
         if (!fresh.payerMsisdn) {
           throw new BadRequestException(
-            'Não se sabe de que número veio este dinheiro. Devolve à mão e regista a referência.',
+            'Não se sabe de que número veio este dinheiro. Devolva à mão e registe a referência.',
           );
         }
 
@@ -366,7 +366,7 @@ export class UnallocatedFundsService {
       message:
         funds.status === UnallocatedStatus.RETURNED
           ? 'Dinheiro devolvido.'
-          : 'Devolução pedida ao fornecedor. O resultado chega em breve.',
+          : 'Devolução pedida ao fornecedor de pagamentos. O resultado chega em breve.',
       data: this.present(funds),
     };
   }
@@ -479,7 +479,7 @@ export class UnallocatedFundsService {
     }
     if (status === UnallocatedStatus.RETURNING) {
       throw new BadRequestException(
-        'A devolução deste dinheiro já está em curso no fornecedor.',
+        'A devolução deste dinheiro já está em curso no fornecedor de pagamentos.',
       );
     }
   }
@@ -522,7 +522,7 @@ export class UnallocatedFundsService {
 
     if (user?.role !== UserRole.ADMIN) {
       throw new ForbiddenException(
-        'Não tens permissão para executar esta operação.',
+        'Não tem permissão para fazer esta operação.',
       );
     }
   }

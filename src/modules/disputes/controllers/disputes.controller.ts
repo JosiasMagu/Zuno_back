@@ -210,7 +210,7 @@ export class DisputesController {
   @ApiParam({ name: 'id', description: 'ID da disputa' })
   @ApiResponse({
     status: 200,
-    description: 'Disputa resolvida a favor do owner.',
+    description: 'Disputa resolvida a favor do fornecedor.',
   })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
@@ -228,7 +228,7 @@ export class DisputesController {
   @ApiBody({ type: ResolvePartialDto })
   @ApiResponse({
     status: 200,
-    description: 'Disputa resolvida parcialmente com sucesso.',
+    description: 'Disputa resolvida em parte.',
   })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })

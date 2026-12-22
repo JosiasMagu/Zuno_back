@@ -87,7 +87,7 @@ const PAYOUT_INCLUDE = {
 } as const;
 
 const payoutConflict = writeConflict(
-  'Outro pedido mexeu neste payout ao mesmo tempo. Actualiza e tenta de novo.',
+  'Outro pedido mexeu neste envio ao mesmo tempo. Actualize e tente de novo.',
 );
 
 /**
@@ -172,14 +172,14 @@ export class PayoutDispatcher {
           },
         });
 
-        if (!payout) throw new NotFoundException('Payout não encontrado.');
+        if (!payout) throw new NotFoundException('Envio não encontrado.');
         if (payout.status !== PayoutStatus.PENDING) {
           throw new BadRequestException(
-            'Apenas payouts pendentes podem ser aprovados.',
+            'Só envios pendentes podem ser aprovados.',
           );
         }
         if (payout.approvedAt) {
-          throw new BadRequestException('Este payout já foi aprovado.');
+          throw new BadRequestException('Este envio já foi aprovado.');
         }
 
         assertNotOwnPayout(adminId, payout);
@@ -215,8 +215,8 @@ export class PayoutDispatcher {
 
     return {
       message: this.provider.transfers
-        ? 'Payout aprovado e enviado ao fornecedor.'
-        : 'Payout aprovado. Executa-o depois de fazeres a transferência.',
+        ? 'Envio aprovado e entregue ao fornecedor de pagamentos.'
+        : 'Envio aprovado. Registe-o depois de fazer a transferência.',
       data: PayoutPresenter.toListItem(payout),
     };
   }
@@ -232,7 +232,7 @@ export class PayoutDispatcher {
     if (await this.sentAfterAll(payoutId)) {
       throw ApiErrors.conflict(
         ErrorCode.CONFLICT,
-        'O fornecedor confirma agora o envio que tinha falhado. O payout ficou executado e não precisa de ser repetido.',
+        'O fornecedor de pagamentos confirma agora o envio que tinha falhado. O envio ficou registado e não precisa de ser repetido.',
       );
     }
 
@@ -528,7 +528,7 @@ export class PayoutDispatcher {
 
     if (user?.role !== UserRole.ADMIN) {
       throw new ForbiddenException(
-        'Não tens permissão para executar esta operação.',
+        'Não tem permissão para fazer esta operação.',
       );
     }
   }

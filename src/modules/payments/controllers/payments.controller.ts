@@ -301,7 +301,7 @@ export class PaymentsController {
       'Quem recebe o pagamento nunca o pode liberar: isso quebraria a garantia central do cofre digital.',
   })
   @ApiParam({ name: 'id', description: 'ID do pagamento' })
-  @ApiResponse({ status: 200, description: 'Pagamento liberado com sucesso.' })
+  @ApiResponse({ status: 200, description: 'Pagamento libertado com sucesso.' })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Pagamento não encontrado.' })

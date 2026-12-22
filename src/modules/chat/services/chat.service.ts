@@ -86,7 +86,7 @@ export class ChatService {
     );
     if (subjects.length !== 1) {
       throw new BadRequestException(
-        'Forneça exactamente um de equipmentId, serviceId ou propertyId.',
+        'Indique exactamente um de equipmentId, serviceId ou propertyId.',
       );
     }
 
@@ -199,7 +199,7 @@ export class ChatService {
     if (!conversation) throw new NotFoundException('Conversa não encontrada.');
 
     if (conversation.clientId !== userId && conversation.ownerId !== userId) {
-      throw new ForbiddenException('Não tens acesso a esta conversa.');
+      throw new ForbiddenException('Não tem acesso a esta conversa.');
     }
 
     const page = query.page ?? 1;
@@ -255,7 +255,7 @@ export class ChatService {
     if (!conversation) throw new NotFoundException('Conversa não encontrada.');
 
     if (conversation.clientId !== userId && conversation.ownerId !== userId) {
-      throw new ForbiddenException('Não tens acesso a esta conversa.');
+      throw new ForbiddenException('Não tem acesso a esta conversa.');
     }
 
     return conversation;
@@ -340,7 +340,7 @@ export class ChatService {
 
       if (property.ownerId === userId) {
         throw new BadRequestException(
-          'Não podes iniciar uma conversa sobre o teu próprio imóvel.',
+          'Não pode iniciar uma conversa sobre o seu próprio imóvel.',
         );
       }
 
@@ -377,7 +377,7 @@ export class ChatService {
 
       if (equipment.ownerId === userId) {
         throw new BadRequestException(
-          'Não podes iniciar uma conversa sobre o teu próprio equipamento.',
+          'Não pode iniciar uma conversa sobre o seu próprio equipamento.',
         );
       }
 
@@ -412,7 +412,7 @@ export class ChatService {
 
     if (service.providerId === userId) {
       throw new BadRequestException(
-        'Não podes iniciar uma conversa sobre o teu próprio serviço.',
+        'Não pode iniciar uma conversa sobre o seu próprio serviço.',
       );
     }
 
@@ -437,7 +437,7 @@ export class ChatService {
   ): Promise<ConversationKey> {
     if (clientId === userId) {
       throw new BadRequestException(
-        'Não podes iniciar uma conversa contigo próprio.',
+        'Não pode iniciar uma conversa consigo próprio.',
       );
     }
 
@@ -487,7 +487,7 @@ export class ChatService {
 
     if (!dealt) {
       throw new ForbiddenException(
-        'Só podes escrever a um cliente que tenha uma reserva, um pedido ou uma estadia neste anúncio.',
+        'Só pode escrever a um cliente que tenha uma reserva, um pedido ou uma estadia neste anúncio.',
       );
     }
 
@@ -578,7 +578,7 @@ export class ChatService {
 
     if (!text || text.length > MAX_MESSAGE_LENGTH) {
       throw new BadRequestException(
-        'Mensagem inválida. Deve ter entre 1 e 1000 caracteres.',
+        'Mensagem inválida. Tem de ter entre 1 e 1000 caracteres.',
       );
     }
 

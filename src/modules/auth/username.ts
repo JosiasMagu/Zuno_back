@@ -81,7 +81,7 @@ export function usernameProblemMessage(
     case 'RESERVED':
       return 'Este nome está reservado.';
     default:
-      return `Usa ${USERNAME_MIN_LENGTH} a ${USERNAME_MAX_LENGTH} caracteres: letras, números, ponto e sublinhado, a começar por uma letra.`;
+      return `Use ${USERNAME_MIN_LENGTH} a ${USERNAME_MAX_LENGTH} caracteres: letras, números, ponto e sublinhado, a começar por uma letra.`;
   }
 }
 

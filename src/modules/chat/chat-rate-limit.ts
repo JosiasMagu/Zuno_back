@@ -53,7 +53,7 @@ export class ChatRateLimiter {
 
     if (!allowed) {
       throw tooManyRequests(
-        'Estás a enviar mensagens depressa de mais. Espera um pouco e tenta de novo.',
+        'Está a enviar mensagens depressa de mais. Espere um pouco e tente de novo.',
       );
     }
 
@@ -79,4 +79,4 @@ export function tooManyRequests(message: string): HttpException {
 }
 
 /** Mensagem para quem abriu conversas a mais num dia. */
-export const TOO_MANY_NEW_CONVERSATIONS = `Abriste muitas conversas novas hoje. O limite são ${CHAT_NEW_CONVERSATIONS_PER_DAY} por dia.`;
+export const TOO_MANY_NEW_CONVERSATIONS = `Abriu muitas conversas novas hoje. O limite são ${CHAT_NEW_CONVERSATIONS_PER_DAY} por dia.`;

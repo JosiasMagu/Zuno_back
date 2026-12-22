@@ -81,7 +81,7 @@ export interface PaymentInstructions {
 }
 
 const paymentConflict = writeConflict(
-  'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualiza e tenta de novo.',
+  'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualize e tente de novo.',
 );
 
 function referenceAlreadyUsed() {
@@ -241,7 +241,7 @@ export class CollectionsService {
     if (!this.provider.collects) {
       throw ApiErrors.badRequest(
         ErrorCode.PAYMENT_COLLECTION_UNAVAILABLE,
-        'A cobrança no telemóvel ainda não está ligada. Paga para o número indicado nas instruções e declara a referência.',
+        'A cobrança no telemóvel ainda não está ligada. Pague para o número indicado nas instruções e declare a referência.',
       );
     }
 
@@ -296,7 +296,7 @@ export class CollectionsService {
       if (isUniqueViolation(error)) {
         throw ApiErrors.conflict(
           ErrorCode.PAYMENT_COLLECTION_IN_PROGRESS,
-          'Já há uma cobrança em curso para este pagamento. Confirma no telemóvel ou espera pelo resultado.',
+          'Já há uma cobrança em curso para este pagamento. Confirme no telemóvel ou espere pelo resultado.',
         );
       }
       throw error;
@@ -326,7 +326,7 @@ export class CollectionsService {
     await this.settle(operation.id, outcome);
 
     return {
-      message: 'Pedido de pagamento enviado. Confirma no telemóvel.',
+      message: 'Pedido de pagamento enviado. Confirme no telemóvel.',
       data: await this.latestCollection(paymentId),
     };
   }
@@ -535,7 +535,7 @@ export class CollectionsService {
       if (money.source === 'person') {
         throw ApiErrors.badRequest(
           ErrorCode.PAYMENT_AMOUNT_MISMATCH,
-          `O valor recebido (${received} MZN) é menor do que o total do pagamento (${expected} MZN). Não entra no escrow: regista-o como dinheiro por atribuir, para ser devolvido.`,
+          `O valor recebido (${received} MZN) é menor do que o total do pagamento (${expected} MZN). Não entra no escrow: registe-o como dinheiro por atribuir, para ser devolvido.`,
         );
       }
       await setAside(UnallocatedReason.AMOUNT_MISMATCH, received);
@@ -677,12 +677,12 @@ export class CollectionsService {
   }) {
     if (payment.status !== PaymentStatus.PENDING) {
       return new BadRequestException(
-        'Apenas pagamentos pendentes podem ser marcados como retidos.',
+        'Só pagamentos pendentes podem ser marcados como retidos.',
       );
     }
     if (payment.disputes.length > 0) {
       return new BadRequestException(
-        'Não é possível reter pagamento com disputa associada.',
+        'Não é possível reter um pagamento com disputa.',
       );
     }
     return new BadRequestException(

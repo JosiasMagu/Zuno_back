@@ -262,7 +262,7 @@ describe('AuthService', () => {
       'recusa a password %p, que é o próprio telefone',
       async (password) => {
         await expect(service.register({ ...dto, password })).rejects.toThrow(
-          'A password não pode ser o teu número de telefone.',
+          'A palavra-passe não pode ser o seu número de telefone.',
         );
         expect(prisma.user.create).not.toHaveBeenCalled();
       },
@@ -374,7 +374,7 @@ describe('AuthService', () => {
 
       const result = await service.login(dto);
 
-      expect(result.message).toBe('Login realizado com sucesso.');
+      expect(result.message).toBe('Sessão iniciada.');
       expect(result.accessToken).toBe(ACCESS_TOKEN);
       expect(result.refreshToken).toBe(REFRESH_TOKEN);
       expect(result.user).not.toHaveProperty('passwordHash');
@@ -571,7 +571,7 @@ describe('AuthService', () => {
 
       expect(sessions.rotate).toHaveBeenCalledWith(REFRESH_TOKEN);
       expect(result).toEqual({
-        message: 'Token renovado com sucesso.',
+        message: 'Sessão renovada.',
         accessToken: ACCESS_TOKEN,
         refreshToken: ROTATED_REFRESH_TOKEN,
       });
@@ -584,7 +584,7 @@ describe('AuthService', () => {
 
     it('não assina access token quando a sessão recusa o refresh token', async () => {
       sessions.rotate.mockRejectedValue(
-        new UnauthorizedException('Sessão inválida ou revogada.'),
+        new UnauthorizedException('Sessão inválida ou terminada.'),
       );
 
       await expect(service.refreshToken(REFRESH_TOKEN)).rejects.toThrow(
@@ -598,14 +598,14 @@ describe('AuthService', () => {
     it('termina a sessão do refresh token apresentado', async () => {
       const result = await service.logout(REFRESH_TOKEN);
 
-      expect(result.message).toBe('Logout realizado com sucesso.');
+      expect(result.message).toBe('Sessão terminada.');
       expect(sessions.revokeByToken).toHaveBeenCalledWith(REFRESH_TOKEN);
       expect(sessions.revokeAllForUser).not.toHaveBeenCalled();
     });
 
     it('lança UnauthorizedException se a sessão não existe ou já foi revogada', async () => {
       sessions.revokeByToken.mockRejectedValue(
-        new UnauthorizedException('Sessão inválida ou já revogada.'),
+        new UnauthorizedException('Sessão inválida ou já terminada.'),
       );
 
       await expect(service.logout(REFRESH_TOKEN)).rejects.toThrow(
@@ -620,7 +620,7 @@ describe('AuthService', () => {
     it('confirma a password actual, guarda o hash da nova e termina as outras sessões', async () => {
       const result = await service.changePassword(USER_ID, SESSION_ID, dto);
 
-      expect(result.message).toBe('Password alterada com sucesso.');
+      expect(result.message).toBe('Palavra-passe alterada.');
       expect(passwordConfirmation.confirm).toHaveBeenCalledWith(
         USER_ID,
         PASSWORD,
@@ -641,14 +641,14 @@ describe('AuthService', () => {
       passwordConfirmation.confirm.mockRejectedValue(
         new ApiException(
           ErrorCode.AUTH_WRONG_CURRENT_PASSWORD,
-          'Password actual incorrecta.',
+          'Palavra-passe actual incorrecta.',
           HttpStatus.BAD_REQUEST,
         ),
       );
 
       await expect(
         service.changePassword(USER_ID, SESSION_ID, dto),
-      ).rejects.toThrow('Password actual incorrecta.');
+      ).rejects.toThrow('Palavra-passe actual incorrecta.');
       expect(prisma.user.update).not.toHaveBeenCalled();
       expect(sessions.revokeAllForUser).not.toHaveBeenCalled();
       expect(audit.passwordChanged).not.toHaveBeenCalled();

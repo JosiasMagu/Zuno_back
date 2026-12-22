@@ -89,6 +89,24 @@ const CATEGORIES = [
   },
 ] as const;
 
+/** O nome de cada categoria em inglês, para a aplicação em inglês. */
+const CATEGORY_NAMES_EN: Record<string, string> = {
+  construcao: 'Construction',
+  agricultura: 'Agriculture',
+  transporte: 'Transport',
+  eventos: 'Events',
+  limpeza: 'Cleaning',
+  jardinagem: 'Gardening',
+  'construcao-servicos': 'Construction',
+  'transporte-servicos': 'Transport',
+  'limpeza-servicos': 'Cleaning',
+  'jardinagem-servicos': 'Gardening',
+  electricidade: 'Electrical',
+  canalizacao: 'Plumbing',
+  'eventos-servicos': 'Events',
+  'operadores-maquinas': 'Machine operators',
+};
+
 async function seedCategories() {
   log('📦', 'A criar categorias...');
 
@@ -97,11 +115,17 @@ async function seedCategories() {
       where: { slug: cat.slug },
       create: {
         name: cat.name,
+        nameEn: CATEGORY_NAMES_EN[cat.slug] ?? null,
         slug: cat.slug,
         isActive: true,
         kind: cat.kind,
       },
-      update: { name: cat.name, isActive: true, kind: cat.kind },
+      update: {
+        name: cat.name,
+        nameEn: CATEGORY_NAMES_EN[cat.slug] ?? null,
+        isActive: true,
+        kind: cat.kind,
+      },
     });
   }
 

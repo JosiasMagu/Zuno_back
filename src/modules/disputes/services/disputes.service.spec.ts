@@ -294,7 +294,7 @@ describe('DisputesService', () => {
         }),
       ).rejects.toThrow(
         new BadRequestException(
-          'Forneça exactamente um de bookingId, serviceBookingId ou stayId.',
+          'Indique exactamente um de bookingId, serviceBookingId ou stayId.',
         ),
       );
     });
@@ -308,7 +308,7 @@ describe('DisputesService', () => {
         }),
       ).rejects.toThrow(
         new BadRequestException(
-          'Forneça exactamente um de bookingId, serviceBookingId ou stayId.',
+          'Indique exactamente um de bookingId, serviceBookingId ou stayId.',
         ),
       );
     });
@@ -363,9 +363,7 @@ describe('DisputesService', () => {
       );
 
       await expect(service.create(CLIENT_ID, validDto)).rejects.toThrow(
-        new BadRequestException(
-          'Esta reserva ainda não possui pagamento associado.',
-        ),
+        new BadRequestException('Esta reserva ainda não tem pagamento.'),
       );
     });
 
@@ -376,7 +374,7 @@ describe('DisputesService', () => {
 
       await expect(service.create(CLIENT_ID, validDto)).rejects.toThrow(
         new BadRequestException(
-          'O pagamento informado não corresponde à reserva.',
+          'O pagamento indicado não corresponde à reserva.',
         ),
       );
     });
@@ -386,7 +384,7 @@ describe('DisputesService', () => {
 
       await expect(service.create(STRANGER_ID, validDto)).rejects.toThrow(
         new ForbiddenException(
-          'Não tens permissão para abrir disputa nesta reserva.',
+          'Não tem permissão para abrir uma disputa nesta reserva.',
         ),
       );
     });
@@ -407,7 +405,7 @@ describe('DisputesService', () => {
 
       await expect(service.create(CLIENT_ID, validDto)).rejects.toMatchObject({
         errorCode: ErrorCode.DISPUTE_LIMIT_REACHED,
-        message: 'Já abriste o máximo de disputas deste tipo nesta reserva.',
+        message: 'Já abriu o máximo de disputas deste tipo nesta reserva.',
       });
       expect(prisma.dispute.count).toHaveBeenCalledWith({
         where: {
@@ -428,7 +426,7 @@ describe('DisputesService', () => {
 
       await expect(service.create(CLIENT_ID, validDto)).rejects.toThrow(
         new BadRequestException(
-          'O estado atual do pagamento não permite abrir disputa.',
+          'O estado actual do pagamento não permite abrir uma disputa.',
         ),
       );
     });
@@ -454,7 +452,7 @@ describe('DisputesService', () => {
 
       await expect(service.create(CLIENT_ID, validDto)).rejects.toThrow(
         new BadRequestException(
-          'O estado atual do pagamento não permite abrir disputa.',
+          'O estado actual do pagamento não permite abrir uma disputa.',
         ),
       );
     });
@@ -528,7 +526,7 @@ describe('DisputesService', () => {
 
         expect(error).toBeInstanceOf(BadRequestException);
         expect(error.message).toBe(
-          'O estado atual do pagamento não permite abrir disputa.',
+          'O estado actual do pagamento não permite abrir uma disputa.',
         );
         expect(prisma.booking.update).not.toHaveBeenCalled();
         expect(prisma.dispute.create).not.toHaveBeenCalled();
@@ -622,7 +620,7 @@ describe('DisputesService', () => {
 
       await expect(service.claimDeposit(OWNER_ID, dto)).rejects.toThrow(
         new BadRequestException(
-          'O depósito só pode ser reclamado enquanto a reserva está ativa (antes de confirmar a devolução).',
+          'O depósito só pode ser reclamado enquanto a reserva está activa (antes de confirmar a devolução).',
         ),
       );
     });
@@ -649,7 +647,7 @@ describe('DisputesService', () => {
 
       await expect(service.claimDeposit(OWNER_ID, dto)).rejects.toThrow(
         new BadRequestException(
-          'O estado atual do pagamento não permite reclamar o depósito.',
+          'O estado actual do pagamento não permite reclamar o depósito.',
         ),
       );
     });
@@ -695,7 +693,7 @@ describe('DisputesService', () => {
 
       await expect(service.claimDeposit(OWNER_ID, dto)).rejects.toMatchObject({
         errorCode: ErrorCode.DISPUTE_LIMIT_REACHED,
-        message: 'Já abriste o máximo de disputas deste tipo nesta reserva.',
+        message: 'Já abriu o máximo de disputas deste tipo nesta reserva.',
       });
       expect(prisma.dispute.count).toHaveBeenCalledWith({
         where: {
@@ -789,7 +787,7 @@ describe('DisputesService', () => {
         }),
       ).rejects.toThrow(
         new BadRequestException(
-          'As provas têm de ser fotos que carregaste em /disputes/upload-evidence.',
+          'As provas têm de ser fotos que carregou em /disputes/upload-evidence.',
         ),
       );
       expect(prisma.booking.findUnique).not.toHaveBeenCalled();
@@ -980,7 +978,7 @@ describe('DisputesService', () => {
       );
 
       await expect(service.findOne(STRANGER_ID, DISPUTE_ID)).rejects.toThrow(
-        new ForbiddenException('Não tens permissão para ver esta disputa.'),
+        new ForbiddenException('Não tem permissão para ver esta disputa.'),
       );
     });
   });
@@ -1052,7 +1050,7 @@ describe('DisputesService', () => {
           service.respond(CLIENT_ID, DISPUTE_ID, dto),
         ).rejects.toThrow(
           new ForbiddenException(
-            'Não tens permissão para responder a esta disputa.',
+            'Não tem permissão para responder a esta disputa.',
           ),
         );
         expect(prisma.dispute.updateMany).not.toHaveBeenCalled();
@@ -1133,7 +1131,7 @@ describe('DisputesService', () => {
         service.respond(OWNER_ID, DISPUTE_ID, { ...dto, evidenceUrls: [url] }),
       ).rejects.toThrow(
         new BadRequestException(
-          'As provas têm de ser fotos que carregaste em /disputes/upload-evidence.',
+          'As provas têm de ser fotos que carregou em /disputes/upload-evidence.',
         ),
       );
       expect(prisma.dispute.updateMany).not.toHaveBeenCalled();
@@ -1652,9 +1650,7 @@ describe('DisputesService', () => {
       await expect(
         service.resolveClient(CLIENT_ID, DISPUTE_ID),
       ).rejects.toThrow(
-        new ForbiddenException(
-          'Não tens permissão para executar esta operação.',
-        ),
+        new ForbiddenException('Não tem permissão para fazer esta operação.'),
       );
     });
 
@@ -1907,9 +1903,7 @@ describe('DisputesService', () => {
       );
 
       await expect(service.resolveOwner(OWNER_ID, DISPUTE_ID)).rejects.toThrow(
-        new ForbiddenException(
-          'Não tens permissão para executar esta operação.',
-        ),
+        new ForbiddenException('Não tem permissão para fazer esta operação.'),
       );
     });
 
@@ -1982,7 +1976,7 @@ describe('DisputesService', () => {
 
       const result = await service.resolveOwner(ADMIN_ID, DISPUTE_ID);
 
-      expect(result.message).toBe('Disputa resolvida a favor do owner.');
+      expect(result.message).toBe('Disputa resolvida a favor do fornecedor.');
       // ownerPayout 1350 + plataforma (2650 − 1000 − 1350 = 300). O depósito
       // de 1000 não sai do escrow: o equipamento ainda não voltou.
       expect(ledgerMock.record).toHaveBeenCalledTimes(2);
@@ -2164,7 +2158,7 @@ describe('DisputesService', () => {
 
       const result = await service.resolveOwner(ADMIN_ID, DISPUTE_ID);
 
-      expect(result.message).toBe('Disputa resolvida a favor do owner.');
+      expect(result.message).toBe('Disputa resolvida a favor do fornecedor.');
       expect(ledgerMock.record).toHaveBeenCalledTimes(1);
       expect(ledgerMock.record).toHaveBeenCalledWith(
         expect.anything(),
@@ -2212,9 +2206,7 @@ describe('DisputesService', () => {
       await expect(
         service.resolvePartial(CLIENT_ID, DISPUTE_ID, dto),
       ).rejects.toThrow(
-        new ForbiddenException(
-          'Não tens permissão para executar esta operação.',
-        ),
+        new ForbiddenException('Não tem permissão para fazer esta operação.'),
       );
     });
 
@@ -2369,9 +2361,7 @@ describe('DisputesService', () => {
 
       const result = await service.resolvePartial(ADMIN_ID, DISPUTE_ID, dto);
 
-      expect(result.message).toBe(
-        'Disputa resolvida parcialmente com sucesso.',
-      );
+      expect(result.message).toBe('Disputa resolvida em parte.');
       // rental 1500 → refund 750; payout = 1500 − 750 − 150 = 600;
       // retido = 2650 − 1000 − 750 − 600 = 300. O depósito de 1000 não entra.
       expect(ledgerMock.recordMany).toHaveBeenCalledWith(expect.anything(), [

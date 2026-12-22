@@ -101,7 +101,7 @@ export class ServiceBookingNotifier {
       {
         to: provider,
         title: 'Orçamento aceite',
-        body: `${client.name} aceitou o teu orçamento de "${service.title}". Podes começar assim que o pagamento for confirmado.`,
+        body: `${client.name} aceitou o seu orçamento de "${service.title}". Pode começar assim que o pagamento for confirmado.`,
       },
     ]);
   }
@@ -122,7 +122,7 @@ export class ServiceBookingNotifier {
       {
         to: client,
         title: 'Serviço concluído',
-        body: `${provider.name} deu "${service.title}" por concluído. Confirma e liberta o pagamento, ou abre uma disputa se algo correu mal. Sem resposta em ${SERVICE_AUTO_RELEASE_DAYS} dias, o pagamento é libertado.`,
+        body: `${provider.name} deu "${service.title}" por concluído. Confirme e liberte o pagamento, ou abra uma disputa se algo correu mal. Sem resposta em ${SERVICE_AUTO_RELEASE_DAYS} dias, o pagamento é libertado.`,
       },
     ]);
   }
@@ -135,8 +135,8 @@ export class ServiceBookingNotifier {
         title: 'Reserva cancelada',
         body:
           cancelledBy === 'PROVIDER'
-            ? `${provider.name} cancelou "${service.title}". Se já tinhas pago, o valor vai ser devolvido.`
-            : `A reserva de "${service.title}" foi cancelada. Se já tinhas pago, o valor vai ser devolvido.`,
+            ? `${provider.name} cancelou "${service.title}". Se já tinha pago, o valor vai ser devolvido.`
+            : `A reserva de "${service.title}" foi cancelada. Se já tinha pago, o valor vai ser devolvido.`,
       };
       const toProvider: Notice = {
         to: provider,
@@ -160,7 +160,7 @@ export class ServiceBookingNotifier {
         to: client,
         title: 'Reserva expirada',
         body: paymentWasDeclared
-          ? `Não foi possível confirmar o pagamento de "${service.title}" e a reserva expirou. Se pagaste, contacta o suporte com a referência M-Pesa.`
+          ? `Não foi possível confirmar o pagamento de "${service.title}" e a reserva expirou. Se pagou, contacte o suporte com a referência M-Pesa.`
           : `A reserva de "${service.title}" expirou porque o pagamento não foi feito a tempo.`,
       },
       {

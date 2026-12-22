@@ -57,7 +57,7 @@ export class ServicePhotosService {
 
     if (!canManage) {
       throw new ForbiddenException(
-        'Não tens permissão para adicionar fotos a este serviço.',
+        'Não tem permissão para adicionar fotos a este serviço.',
       );
     }
 
@@ -125,7 +125,7 @@ export class ServicePhotosService {
 
     if (files.length > 5) {
       throw new BadRequestException(
-        'Máximo de 5 fotos por upload. Faz uploads separados para mais.',
+        'Máximo de 5 fotos por envio. Faça envios separados para mais.',
       );
     }
 
@@ -157,7 +157,7 @@ export class ServicePhotosService {
 
     if (!canManage) {
       throw new ForbiddenException(
-        'Não tens permissão para adicionar fotos a este serviço.',
+        'Não tem permissão para adicionar fotos a este serviço.',
       );
     }
 
@@ -166,7 +166,7 @@ export class ServicePhotosService {
 
     if (files.length > remaining) {
       throw new BadRequestException(
-        `Só podes adicionar mais ${remaining} foto(s). O serviço já tem ${currentCount}.`,
+        `Só pode adicionar mais ${remaining} foto(s). O serviço já tem ${currentCount}.`,
       );
     }
 
@@ -243,7 +243,7 @@ export class ServicePhotosService {
       user.role === UserRole.ADMIN || service.providerId === userId;
 
     if (!canManage) {
-      throw new ForbiddenException('Não tens permissão para esta operação.');
+      throw new ForbiddenException('Não tem permissão para esta operação.');
     }
 
     await this.prisma.$transaction([
@@ -294,7 +294,7 @@ export class ServicePhotosService {
       user.role === UserRole.ADMIN || service.providerId === userId;
 
     if (!canManage) {
-      throw new ForbiddenException('Não tens permissão para apagar esta foto.');
+      throw new ForbiddenException('Não tem permissão para apagar esta foto.');
     }
 
     await Promise.all([

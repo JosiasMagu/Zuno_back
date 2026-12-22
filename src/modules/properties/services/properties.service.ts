@@ -95,7 +95,7 @@ const SENT_TO_REVIEW =
 const RESUBMITTED =
   'Alterações guardadas. O imóvel foi enviado de novo para revisão.';
 const SUSPENDED =
-  'A tua conta está temporariamente suspensa de publicar anúncios devido a cancelamentos de reservas confirmadas.';
+  'A sua conta está temporariamente impedida de publicar anúncios por causa de cancelamentos de reservas confirmadas.';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_CALENDAR_DAYS = 90;
@@ -183,7 +183,7 @@ export class PropertiesService {
     this.metrics.businessEvents.inc({ event: 'property_created' });
 
     return {
-      message: 'Imóvel criado com sucesso. Aguarda aprovação do administrador.',
+      message: 'Imóvel criado. Aguarda a aprovação do administrador.',
       data: PropertyPresenter.toDetails(property, {
         seesAddress: true,
         manages: true,
@@ -384,7 +384,7 @@ export class PropertiesService {
     const viewer = await this.assertManager(
       userId,
       existing.ownerId,
-      'Não tens permissão para editar este imóvel.',
+      'Não tem permissão para editar este imóvel.',
     );
 
     const patch = this.withoutSameListsAndDates(existing, this.toPatch(dto));
@@ -432,7 +432,7 @@ export class PropertiesService {
 
     return {
       message: !backToReview
-        ? 'Imóvel atualizado com sucesso.'
+        ? 'Imóvel actualizado com sucesso.'
         : existing.status === PropertyStatus.REJECTED
           ? RESUBMITTED
           : SENT_TO_REVIEW,
@@ -499,7 +499,7 @@ export class PropertiesService {
     const viewer = await this.assertManager(
       userId,
       property.ownerId,
-      'Não tens permissão para alterar este imóvel.',
+      'Não tem permissão para alterar este imóvel.',
     );
 
     const next = toggledStatus(property.status);
@@ -557,7 +557,7 @@ export class PropertiesService {
     const viewer = await this.assertManager(
       userId,
       property.ownerId,
-      'Não tens permissão para remover este imóvel.',
+      'Não tem permissão para remover este imóvel.',
     );
 
     // Dentro da transacção, para não se cruzar com uma estadia pedida ao mesmo tempo.
@@ -570,7 +570,7 @@ export class PropertiesService {
 
         if (live > 0) {
           throw new BadRequestException(
-            'Este imóvel tem estadias pedidas ou por terminar. Pausa-o para não receber mais pedidos e remove-o quando elas acabarem.',
+            'Este imóvel tem estadias pedidas ou por terminar. Pause-o para não receber mais pedidos e remova-o quando elas acabarem.',
           );
         }
 
@@ -580,7 +580,7 @@ export class PropertiesService {
         });
       },
       writeConflict(
-        'Entrou um pedido de estadia enquanto removias o imóvel. Actualiza e tenta de novo.',
+        'Entrou um pedido de estadia enquanto removia o imóvel. Actualize e tente de novo.',
       ),
     );
 
@@ -727,8 +727,8 @@ export class PropertiesService {
     this.notify(updated.owner.pushToken, {
       title: 'Imóvel rejeitado',
       body: rejectionReason
-        ? `"${updated.title}" não foi aprovado. Motivo: ${rejectionReason.replace(/\.+$/, '')}. Corrige o anúncio e guarda para pedir nova revisão.`
-        : `"${updated.title}" não foi aprovado. Corrige o anúncio e guarda para pedir nova revisão.`,
+        ? `"${updated.title}" não foi aprovado. Motivo: ${rejectionReason.replace(/\.+$/, '')}. Corrija o anúncio e guarde para pedir nova revisão.`
+        : `"${updated.title}" não foi aprovado. Corrija o anúncio e guarde para pedir nova revisão.`,
       data: { type: 'property_rejected', propertyId: id },
     });
 
@@ -783,7 +783,7 @@ export class PropertiesService {
         query.mode !== PropertyRentalMode.LONG_TERM
       ) {
         throw new BadRequestException(
-          'Para filtrar por preço indica mode=SHORT_STAY (preço por noite) ou mode=LONG_TERM (renda mensal).',
+          'Para filtrar por preço indique mode=SHORT_STAY (preço por noite) ou mode=LONG_TERM (renda mensal).',
         );
       }
       if (
@@ -851,7 +851,7 @@ export class PropertiesService {
     if (hasDates) {
       if (!query.checkIn || !query.checkOut) {
         throw new BadRequestException(
-          'checkIn e checkOut devem ser fornecidos juntos.',
+          'checkIn e checkOut têm de ser enviados juntos.',
         );
       }
 
@@ -886,7 +886,7 @@ export class PropertiesService {
       : new Date(from.getTime() + DEFAULT_CALENDAR_DAYS * DAY_MS);
 
     if (to <= from) {
-      throw new BadRequestException('`to` deve ser posterior a `from`.');
+      throw new BadRequestException('`to` tem de ser depois de `from`.');
     }
 
     if (to.getTime() - from.getTime() > AVAILABILITY_MAX_RANGE_DAYS * DAY_MS) {
@@ -1014,7 +1014,7 @@ export class PropertiesService {
       owner.listingsSuspendedUntil > new Date()
     ) {
       throw new ForbiddenException(
-        'Os teus anúncios estão suspensos por cancelamentos de reservas confirmadas e ainda não podem voltar a aceitar reservas.',
+        'Os seus anúncios estão suspensos por cancelamentos de reservas confirmadas e ainda não podem voltar a aceitar reservas.',
       );
     }
   }
@@ -1045,7 +1045,7 @@ export class PropertiesService {
     const viewer = await this.viewerOf(userId);
     if (viewer?.role !== UserRole.ADMIN) {
       throw new ForbiddenException(
-        'Não tens permissão para executar esta operação.',
+        'Não tem permissão para fazer esta operação.',
       );
     }
   }

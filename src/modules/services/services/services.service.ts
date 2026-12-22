@@ -55,6 +55,7 @@ const PROVIDER_DETAIL_SELECT = {
 const CATEGORY_SELECT = {
   id: true,
   name: true,
+  nameEn: true,
   slug: true,
 } as const;
 
@@ -112,13 +113,13 @@ const BOOKINGS_IN_PROGRESS: ServiceBookingStatus[] = [
 ];
 
 const NOT_FOUND = 'Serviço não encontrado.';
-const UPDATED = 'Serviço atualizado com sucesso.';
+const UPDATED = 'Serviço actualizado com sucesso.';
 const SENT_TO_REVIEW =
   'Alterações guardadas. Como mudou o que tinha sido aprovado, o anúncio volta à revisão antes de ficar público.';
 const RESUBMITTED =
   'Alterações guardadas. O anúncio foi enviado de novo para revisão.';
 const REMOVAL_BLOCKED =
-  'Este serviço tem reservas em curso. Pausa o anúncio para não receber mais pedidos e remove-o quando elas terminarem.';
+  'Este serviço tem reservas em curso. Pause o anúncio para não receber mais pedidos e remova-o quando elas terminarem.';
 
 /** Quantos anúncios por página nas listas do provider e do admin, por omissão. */
 const DEFAULT_LISTINGS_PAGE_SIZE = 50;
@@ -151,7 +152,7 @@ export class ServicesService {
       provider.listingsSuspendedUntil > new Date()
     ) {
       throw new ForbiddenException(
-        'A tua conta está temporariamente suspensa de publicar listagens devido a cancelamentos de reservas confirmadas.',
+        'A sua conta está temporariamente impedida de publicar anúncios por causa de cancelamentos de reservas confirmadas.',
       );
     }
 
@@ -160,7 +161,7 @@ export class ServicesService {
     });
 
     if (!category) {
-      throw new BadRequestException('Categoria não encontrada ou inativa.');
+      throw new BadRequestException('Categoria não encontrada ou inactiva.');
     }
 
     if (
@@ -175,7 +176,7 @@ export class ServicesService {
     const pricingType = dto.pricingType ?? ServicePricingType.FIXED;
 
     if (pricingType === ServicePricingType.HOURLY && !dto.estimatedHours) {
-      throw new BadRequestException('Pricing por hora requer estimatedHours.');
+      throw new BadRequestException('O preço por hora requer estimatedHours.');
     }
 
     if (dto.acceptsUrgent && dto.urgentSurcharge === undefined) {
@@ -227,7 +228,7 @@ export class ServicesService {
     return {
       message: autoApprove
         ? 'Serviço criado e publicado com sucesso.'
-        : 'Serviço criado com sucesso. Aguarda aprovação do administrador.',
+        : 'Serviço criado. Aguarda a aprovação do administrador.',
       data: ServicePresenter.toProviderListingItem(service),
     };
   }
@@ -366,7 +367,7 @@ export class ServicesService {
     await this.managerRoleOf(
       userId,
       service.providerId,
-      'Não tens permissão para ver este anúncio.',
+      'Não tem permissão para ver este anúncio.',
     );
 
     return {
@@ -521,8 +522,8 @@ export class ServicesService {
     this.notifyProvider(updated.provider?.pushToken, {
       title: 'Anúncio rejeitado',
       body: rejectionReason
-        ? `"${updated.title}" não foi aprovado. Motivo: ${rejectionReason.replace(/\.+$/, '')}. Corrige o anúncio e guarda para pedir nova revisão.`
-        : `"${updated.title}" não foi aprovado. Corrige o anúncio e guarda para pedir nova revisão.`,
+        ? `"${updated.title}" não foi aprovado. Motivo: ${rejectionReason.replace(/\.+$/, '')}. Corrija o anúncio e guarde para pedir nova revisão.`
+        : `"${updated.title}" não foi aprovado. Corrija o anúncio e guarde para pedir nova revisão.`,
       data: { type: 'service_rejected', serviceId },
     });
 
@@ -570,13 +571,13 @@ export class ServicesService {
 
     if (!canManage) {
       throw new ForbiddenException(
-        'Não tens permissão para alterar este serviço.',
+        'Não tem permissão para alterar este serviço.',
       );
     }
 
     if (service.status !== ServiceStatus.ACTIVE) {
       throw new BadRequestException(
-        'Apenas serviços activos podem ter a disponibilidade alterada.',
+        'Só serviços activos podem ter a disponibilidade alterada.',
       );
     }
 
@@ -616,7 +617,7 @@ export class ServicesService {
     const editorRole = await this.managerRoleOf(
       userId,
       existing.providerId,
-      'Não tens permissão para editar este serviço.',
+      'Não tem permissão para editar este serviço.',
     );
 
     const patch = this.toPatch(dto);
@@ -735,7 +736,7 @@ export class ServicesService {
     const actorRole = await this.managerRoleOf(
       userId,
       existing.providerId,
-      'Não tens permissão para remover este serviço.',
+      'Não tem permissão para remover este serviço.',
     );
 
     // Dentro da transacção, para não se cruzar com um orçamento que é
@@ -757,7 +758,7 @@ export class ServicesService {
         });
       },
       writeConflict(
-        'Entrou uma reserva enquanto removias o serviço. Actualiza e tenta de novo.',
+        'Entrou uma reserva enquanto removia o serviço. Actualize e tente de novo.',
       ),
     );
 
@@ -818,7 +819,7 @@ export class ServicesService {
     });
 
     if (!category) {
-      throw new BadRequestException('Categoria não encontrada ou inativa.');
+      throw new BadRequestException('Categoria não encontrada ou inactiva.');
     }
 
     if (
@@ -960,7 +961,7 @@ export class ServicesService {
       provider.listingsSuspendedUntil > new Date()
     ) {
       throw new ForbiddenException(
-        'Os teus anúncios estão suspensos por cancelamentos de reservas e ainda não podem voltar a aceitar pedidos.',
+        'Os seus anúncios estão suspensos por cancelamentos de reservas e ainda não podem voltar a aceitar pedidos.',
       );
     }
   }
@@ -973,7 +974,7 @@ export class ServicesService {
 
     if (!user || user.role !== UserRole.ADMIN) {
       throw new ForbiddenException(
-        'Não tens permissão para executar esta operação.',
+        'Não tem permissão para fazer esta operação.',
       );
     }
   }

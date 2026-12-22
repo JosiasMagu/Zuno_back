@@ -34,7 +34,7 @@ const PARTY_SELECT = { id: true, name: true, pushToken: true } as const;
 
 const OUTCOMES: Partial<Record<DisputeStatus, string>> = {
   [DisputeStatus.RESOLVED_CLIENT]: 'a favor do cliente',
-  [DisputeStatus.RESOLVED_OWNER]: 'a favor do prestador',
+  [DisputeStatus.RESOLVED_OWNER]: 'a favor do fornecedor',
   [DisputeStatus.RESOLVED_PARTIAL]: 'com uma divisão do valor',
 };
 
@@ -61,7 +61,7 @@ export class DisputeNotifier {
           type === DisputeType.DEPOSIT
             ? 'Reclamação do depósito'
             : 'Disputa aberta',
-        body: `${opener.name} abriu uma disputa sobre "${subject}". Tens ${DISPUTE_RESPONSE_WINDOW_DAYS} dias para responder com a tua versão e as tuas provas.`,
+        body: `${opener.name} abriu uma disputa sobre "${subject}". Tem ${DISPUTE_RESPONSE_WINDOW_DAYS} dias para responder com a sua versão e as suas provas.`,
       },
     ]);
   }
@@ -87,7 +87,7 @@ export class DisputeNotifier {
       {
         to: respondent,
         title: 'Prazo de resposta terminado',
-        body: `Não respondeste à disputa sobre "${subject}" dentro do prazo. Um administrador vai decidir sem a tua versão.`,
+        body: `Não respondeu à disputa sobre "${subject}" dentro do prazo. Um administrador vai decidir sem a sua versão.`,
       },
     ]);
   }
@@ -97,7 +97,7 @@ export class DisputeNotifier {
       [opener, respondent].map((to) => ({
         to,
         title: 'Disputa resolvida',
-        body: `A disputa sobre "${subject}" foi resolvida ${OUTCOMES[status] ?? ''}. Vê os detalhes na reserva.`,
+        body: `A disputa sobre "${subject}" foi resolvida ${OUTCOMES[status] ?? ''}. Veja os detalhes na reserva.`,
       })),
     );
   }
@@ -119,7 +119,7 @@ export class DisputeNotifier {
             {
               to: opener,
               title: 'Disputa arquivada',
-              body: `Um administrador arquivou a tua disputa sobre "${subject}". A reserva segue o caminho normal.`,
+              body: `Um administrador arquivou a sua disputa sobre "${subject}". A reserva segue o caminho normal.`,
             },
           ]),
     ]);

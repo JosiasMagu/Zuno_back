@@ -54,7 +54,7 @@ export class PasswordConfirmationService {
 
     throw ApiErrors.badRequest(
       ErrorCode.AUTH_WRONG_CURRENT_PASSWORD,
-      'Password actual incorrecta.',
+      'Palavra-passe actual incorrecta.',
     );
   }
 }

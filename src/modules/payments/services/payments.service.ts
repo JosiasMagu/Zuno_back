@@ -153,7 +153,7 @@ function reservationIdsOf(payment: {
 
 /** Resposta a quem perdeu a corrida: outro pedido alterou o pagamento ao mesmo tempo. */
 const paymentConflict = writeConflict(
-  'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualiza e tenta de novo.',
+  'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualize e tente de novo.',
 );
 
 @Injectable()
@@ -186,7 +186,7 @@ export class PaymentsService {
 
     if (booking.clientId !== userId) {
       throw new ForbiddenException(
-        'Não tens permissão para iniciar pagamento desta reserva.',
+        'Não tem permissão para iniciar o pagamento desta reserva.',
       );
     }
 
@@ -230,25 +230,25 @@ export class PaymentsService {
 
     if (stay.clientId !== userId) {
       throw new ForbiddenException(
-        'Não tens permissão para iniciar o pagamento desta estadia.',
+        'Não tem permissão para iniciar o pagamento desta estadia.',
       );
     }
 
     if (stay.status !== BookingStatus.CONFIRMED) {
       throw new BadRequestException(
-        'Apenas estadias confirmadas pelo dono podem ter pagamento iniciado.',
+        'Só estadias confirmadas pelo dono podem ter o pagamento iniciado.',
       );
     }
 
     if (stay.disputes.length > 0) {
       throw new BadRequestException(
-        'Não é possível iniciar pagamento para uma estadia com disputa associada.',
+        'Não é possível iniciar o pagamento de uma estadia com disputa.',
       );
     }
 
     if (stay.payment) {
       throw new BadRequestException(
-        'Já existe um pagamento associado a esta estadia.',
+        'Já existe um pagamento para esta estadia.',
       );
     }
 
@@ -475,7 +475,7 @@ export class PaymentsService {
 
     if (!canView) {
       throw new ForbiddenException(
-        'Não tens permissão para ver este pagamento.',
+        'Não tem permissão para ver este pagamento.',
       );
     }
 
@@ -507,7 +507,7 @@ export class PaymentsService {
 
     if (!user || user.role !== UserRole.ADMIN) {
       throw new ForbiddenException(
-        'Não tens permissão para marcar este pagamento como retido.',
+        'Não tem permissão para marcar este pagamento como retido.',
       );
     }
 
@@ -528,7 +528,7 @@ export class PaymentsService {
 
     if (payment.disputes.length > 0) {
       throw new BadRequestException(
-        'Não é possível reter pagamento com disputa associada.',
+        'Não é possível reter um pagamento com disputa.',
       );
     }
 
@@ -580,7 +580,7 @@ export class PaymentsService {
 
     if (!canRelease) {
       throw new ForbiddenException(
-        'Só o cliente que fez a reserva ou um administrador pode liberar o pagamento.',
+        'Só o cliente que fez a reserva ou um administrador pode libertar o pagamento.',
       );
     }
 
@@ -611,7 +611,7 @@ export class PaymentsService {
     void this.notifier.released(updatedPayment.id, { automatic: false });
 
     return {
-      message: 'Pagamento liberado com sucesso.',
+      message: 'Pagamento libertado com sucesso.',
       data: PaymentPresenter.toListItem(updatedPayment),
     };
   }
@@ -627,7 +627,7 @@ export class PaymentsService {
 
     if (!user || user.role !== UserRole.ADMIN) {
       throw new ForbiddenException(
-        'Não tens permissão para reembolsar este pagamento.',
+        'Não tem permissão para reembolsar este pagamento.',
       );
     }
 
@@ -898,19 +898,19 @@ export class PaymentsService {
   }) {
     if (booking.status !== BookingStatus.CONFIRMED) {
       throw new BadRequestException(
-        'Apenas reservas confirmadas podem ter pagamento iniciado.',
+        'Só reservas confirmadas podem ter o pagamento iniciado.',
       );
     }
 
     if (booking.disputes.length > 0) {
       throw new BadRequestException(
-        'Não é possível iniciar pagamento para uma reserva com disputa associada.',
+        'Não é possível iniciar o pagamento de uma reserva com disputa.',
       );
     }
 
     if (booking.payment) {
       throw new BadRequestException(
-        'Já existe um pagamento associado a esta reserva.',
+        'Já existe um pagamento para esta reserva.',
       );
     }
   }
@@ -951,7 +951,7 @@ export class PaymentsService {
   ): asserts payment is { status: PaymentStatus } {
     if (payment?.status !== PaymentStatus.PENDING) {
       throw new BadRequestException(
-        'Apenas pagamentos pendentes podem ser marcados como retidos.',
+        'Só pagamentos pendentes podem ser marcados como retidos.',
       );
     }
   }
@@ -974,7 +974,7 @@ export class PaymentsService {
 
     if (cancelled) {
       throw new BadRequestException(
-        'Não é possível reter pagamento de uma reserva cancelada.',
+        'Não é possível reter o pagamento de uma reserva cancelada.',
       );
     }
   }
@@ -984,13 +984,13 @@ export class PaymentsService {
   ): asserts payment is PaymentToDecide {
     if (payment?.status !== PaymentStatus.HELD) {
       throw new BadRequestException(
-        'Apenas pagamentos retidos podem ser liberados.',
+        'Só pagamentos retidos podem ser libertados.',
       );
     }
 
     if (payment.disputes.length > 0) {
       throw new BadRequestException(
-        'Não é possível liberar pagamento com disputa associada.',
+        'Não é possível libertar um pagamento com disputa.',
       );
     }
   }
@@ -1018,7 +1018,7 @@ export class PaymentsService {
     if (stay) {
       if (stay.status !== BookingStatus.CONFIRMED) {
         throw new BadRequestException(
-          'O estado atual da estadia não permite liberação do pagamento.',
+          'O estado actual da estadia não permite libertar o pagamento.',
         );
       }
       return;
@@ -1027,7 +1027,7 @@ export class PaymentsService {
     if (booking) {
       if (booking.status !== BookingStatus.CONFIRMED) {
         throw new BadRequestException(
-          'O estado atual da reserva não permite liberação do pagamento.',
+          'O estado actual da reserva não permite libertar o pagamento.',
         );
       }
       return;
@@ -1042,7 +1042,7 @@ export class PaymentsService {
       serviceBooking.status !== ServiceBookingStatus.COMPLETED
     ) {
       throw new BadRequestException(
-        'O estado atual da reserva de serviço não permite liberação do pagamento.',
+        'O estado actual da reserva de serviço não permite libertar o pagamento.',
       );
     }
   }
@@ -1129,7 +1129,7 @@ export class PaymentsService {
       direction: LedgerDirection.OUTFLOW,
       party: LedgerParty.PROVIDER,
       amount: providerPayout,
-      reason: 'Rental liberado ao provider após confirmação de entrega.',
+      reason: 'Aluguer libertado ao fornecedor após a confirmação da entrega.',
       actorId,
     });
 
@@ -1139,7 +1139,7 @@ export class PaymentsService {
         direction: LedgerDirection.OUTFLOW,
         party: LedgerParty.PLATFORM,
         amount: platformTake,
-        reason: 'Platform fee retida na liberação do pagamento.',
+        reason: 'Comissão da Zuno retida na libertação do pagamento.',
         actorId,
       });
     }
@@ -1215,7 +1215,7 @@ export class PaymentsService {
       payment?.status !== PaymentStatus.HELD
     ) {
       throw new BadRequestException(
-        'Apenas pagamentos pendentes ou retidos podem ser reembolsados.',
+        'Só pagamentos pendentes ou retidos podem ser reembolsados.',
       );
     }
 
@@ -1398,7 +1398,7 @@ export class PaymentsService {
 
     if (!payment) throw new NotFoundException('Reserva não encontrada.');
     if (payment.clientId !== userId) {
-      throw new ForbiddenException('Apenas o cliente pode pagar esta reserva.');
+      throw new ForbiddenException('Só o cliente pode pagar esta reserva.');
     }
     if (
       payment.status !== PaymentStatus.PENDING ||
@@ -1430,7 +1430,7 @@ export class PaymentsService {
 
     if (!payment) throw new NotFoundException('Visita não encontrada.');
     if (payment.clientId !== userId) {
-      throw new ForbiddenException('Apenas o cliente pode pagar esta visita.');
+      throw new ForbiddenException('Só o cliente pode pagar esta visita.');
     }
     if (
       payment.status !== PaymentStatus.PENDING ||

@@ -100,7 +100,7 @@ export class PaymentDeclarationsService {
       this.prisma,
       (tx) => this.applyDeclaration(tx, paymentId, dto),
       writeConflict(
-        'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualiza e tenta de novo.',
+        'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualize e tente de novo.',
       ),
     );
 

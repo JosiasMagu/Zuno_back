@@ -70,19 +70,19 @@ const RETURNS_TO_PAYER: ReadonlySet<PayoutKind> = new Set([
 
 /** Resposta a quem perdeu a corrida: outro pedido mexeu no mesmo payout. */
 const payoutConflict = writeConflict(
-  'Outro pedido mexeu neste payout ao mesmo tempo. Actualiza e tenta de novo.',
+  'Outro pedido mexeu neste envio ao mesmo tempo. Actualize e tente de novo.',
 );
 
 function referenceAlreadyUsed() {
   return ApiErrors.conflict(
     ErrorCode.PAYOUT_REFERENCE_ALREADY_USED,
-    'Esta referência M-Pesa já está registada noutro payout.',
+    'Esta referência M-Pesa já está registada noutro envio.',
   );
 }
 
 function stillSending() {
   return new BadRequestException(
-    'Este payout está a ser enviado pelo fornecedor. Espera pelo resultado antes de mexer nele.',
+    'Este envio está a ser feito pelo fornecedor de pagamentos. Espere pelo resultado antes de mexer nele.',
   );
 }
 
@@ -175,7 +175,7 @@ export class PayoutsService {
     ]);
 
     return {
-      message: 'Payouts obtidos com sucesso.',
+      message: 'Envios obtidos com sucesso.',
       data: items.map((item) => PayoutPresenter.toListItem(item, controls)),
       meta: {
         page,
@@ -210,7 +210,7 @@ export class PayoutsService {
     ]);
 
     return {
-      message: 'Payouts obtidos com sucesso.',
+      message: 'Envios obtidos com sucesso.',
       data: items.map((item) => PayoutPresenter.toListItem(item)),
       meta: {
         page,
@@ -231,7 +231,7 @@ export class PayoutsService {
     void this.notifier.payoutExecuted(executed.id);
 
     return {
-      message: 'Payout marcado como executado.',
+      message: 'Envio registado como feito.',
       data: PayoutPresenter.toListItem(executed),
     };
   }
@@ -285,7 +285,7 @@ export class PayoutsService {
     });
 
     if (!payout) {
-      throw new NotFoundException('Payout não encontrado.');
+      throw new NotFoundException('Envio não encontrado.');
     }
 
     if (payout.status === PayoutStatus.SENDING) {
@@ -294,7 +294,7 @@ export class PayoutsService {
 
     if (payout.status !== PayoutStatus.PENDING) {
       throw new BadRequestException(
-        'Apenas payouts pendentes podem ser executados.',
+        'Só envios pendentes podem ser registados como feitos.',
       );
     }
 
@@ -305,7 +305,7 @@ export class PayoutsService {
     const msisdn = dto.msisdn ?? payout.msisdn;
     if (!msisdn) {
       throw new BadRequestException(
-        'O destinatário não tem número de recebimento definido. Informa o msisdn na execução.',
+        'O destinatário não tem número de recebimento. Indique o número para onde enviou.',
       );
     }
 
@@ -383,7 +383,7 @@ export class PayoutsService {
         });
 
         if (!payout) {
-          throw new NotFoundException('Payout não encontrado.');
+          throw new NotFoundException('Envio não encontrado.');
         }
 
         if (payout.status === PayoutStatus.SENDING) {
@@ -392,7 +392,7 @@ export class PayoutsService {
 
         if (payout.status !== PayoutStatus.PENDING) {
           throw new BadRequestException(
-            'Apenas payouts pendentes podem ser marcados como falhados.',
+            'Só envios pendentes podem ser marcados como falhados.',
           );
         }
 
@@ -425,7 +425,7 @@ export class PayoutsService {
     void this.notifier.payoutFailed(updated.id);
 
     return {
-      message: 'Payout marcado como falhado.',
+      message: 'Envio marcado como falhado.',
       data: PayoutPresenter.toListItem(updated),
     };
   }
@@ -449,12 +449,12 @@ export class PayoutsService {
         });
 
         if (!payout) {
-          throw new NotFoundException('Payout não encontrado.');
+          throw new NotFoundException('Envio não encontrado.');
         }
 
         if (payout.status !== PayoutStatus.FAILED) {
           throw new BadRequestException(
-            'Apenas payouts falhados podem ser recolocados na fila.',
+            'Só envios falhados podem voltar para a fila.',
           );
         }
 
@@ -493,7 +493,7 @@ export class PayoutsService {
     );
 
     return {
-      message: 'Payout recolocado na fila.',
+      message: 'O envio voltou para a fila.',
       data: PayoutPresenter.toListItem(updated, payoutControls(this.config)),
     };
   }
@@ -506,7 +506,7 @@ export class PayoutsService {
 
     if (!user || user.role !== UserRole.ADMIN) {
       throw new ForbiddenException(
-        'Não tens permissão para executar esta operação.',
+        'Não tem permissão para fazer esta operação.',
       );
     }
   }

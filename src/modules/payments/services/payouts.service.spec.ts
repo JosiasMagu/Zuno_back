@@ -332,7 +332,7 @@ describe('PayoutsService', () => {
       setupExecutable(makePayout({ status: PayoutStatus.SENDING }));
 
       await expect(service.execute(ADMIN_ID, PAYOUT_ID, dto)).rejects.toThrow(
-        'Este payout está a ser enviado pelo fornecedor.',
+        'Este envio está a ser feito pelo fornecedor de pagamentos.',
       );
       expect(prisma.payout.update).not.toHaveBeenCalled();
     });
@@ -537,7 +537,7 @@ describe('PayoutsService', () => {
       );
 
       await expect(service.fail(ADMIN_ID, PAYOUT_ID, dto)).rejects.toThrow(
-        'Este payout está a ser enviado pelo fornecedor.',
+        'Este envio está a ser feito pelo fornecedor de pagamentos.',
       );
       expect(prisma.payout.update).not.toHaveBeenCalled();
     });

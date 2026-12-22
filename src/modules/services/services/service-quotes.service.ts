@@ -82,7 +82,7 @@ const HOUR_MS = 60 * 60 * 1000;
 
 /** O que recebe quem perde uma corrida com outro pedido sobre o mesmo orçamento. */
 const quoteConflict = writeConflict(
-  'O pedido ou o orçamento mudou enquanto o pedido era tratado. Actualiza e tenta de novo.',
+  'O pedido ou o orçamento mudou enquanto o pedido era tratado. Actualize e tente de novo.',
 );
 
 const RECEIPT_MAX_ATTEMPTS = 5;
@@ -122,7 +122,7 @@ export class ServiceQuotesService {
     // na decisão.
     if (request.service.providerId !== providerId) {
       throw new ForbiddenException(
-        'Apenas o provider do serviço pode orçamentar este pedido.',
+        'Só o fornecedor do serviço pode enviar orçamento para este pedido.',
       );
     }
 
@@ -131,7 +131,7 @@ export class ServiceQuotesService {
       request.status !== ServiceRequestStatus.QUOTED
     ) {
       throw new BadRequestException(
-        'Apenas pedidos OPEN ou QUOTED aceitam novos orçamentos.',
+        'Só pedidos abertos ou com orçamentos aceitam novos orçamentos.',
       );
     }
 
@@ -147,7 +147,7 @@ export class ServiceQuotesService {
 
     if (expiresAt.getTime() <= Date.now()) {
       throw new BadRequestException(
-        'A data de expiração deve estar no futuro.',
+        'A data de expiração tem de estar no futuro.',
       );
     }
 
@@ -184,7 +184,7 @@ export class ServiceQuotesService {
     });
 
     return {
-      message: 'Orçamentos recebidos com sucesso.',
+      message: 'Orçamentos recebidos obtidos com sucesso.',
       data: quotes.map((q) => ServiceQuotePresenter.toItem(q)),
     };
   }
@@ -217,7 +217,7 @@ export class ServiceQuotesService {
 
     if (quote.request.clientId !== clientId) {
       throw new ForbiddenException(
-        'Apenas o cliente do pedido pode aceitar este orçamento.',
+        'Só o cliente do pedido pode aceitar este orçamento.',
       );
     }
 
@@ -293,24 +293,24 @@ export class ServiceQuotesService {
 
     if (quote.request.clientId !== clientId) {
       throw new ForbiddenException(
-        'Apenas o cliente do pedido pode rejeitar este orçamento.',
+        'Só o cliente do pedido pode recusar este orçamento.',
       );
     }
 
     if (quote.status !== ServiceQuoteStatus.PENDING) {
       throw new BadRequestException(
-        'Apenas orçamentos pendentes podem ser rejeitados.',
+        'Só orçamentos pendentes podem ser recusados.',
       );
     }
 
     const updated = await this.closePendingQuote(
       quoteId,
       ServiceQuoteStatus.REJECTED,
-      'Apenas orçamentos pendentes podem ser rejeitados.',
+      'Só orçamentos pendentes podem ser recusados.',
     );
 
     return {
-      message: 'Orçamento rejeitado.',
+      message: 'Orçamento recusado.',
       data: ServiceQuotePresenter.toItem(updated),
     };
   }
@@ -327,20 +327,20 @@ export class ServiceQuotesService {
 
     if (quote.providerId !== providerId) {
       throw new ForbiddenException(
-        'Apenas o provider que enviou pode retirar este orçamento.',
+        'Só o fornecedor que enviou este orçamento o pode retirar.',
       );
     }
 
     if (quote.status !== ServiceQuoteStatus.PENDING) {
       throw new BadRequestException(
-        'Apenas orçamentos pendentes podem ser retirados.',
+        'Só orçamentos pendentes podem ser retirados.',
       );
     }
 
     const updated = await this.closePendingQuote(
       quoteId,
       ServiceQuoteStatus.WITHDRAWN,
-      'Apenas orçamentos pendentes podem ser retirados.',
+      'Só orçamentos pendentes podem ser retirados.',
     );
 
     return {
@@ -373,7 +373,7 @@ export class ServiceQuotesService {
 
     if (existing && existing.status === ServiceQuoteStatus.PENDING) {
       throw new BadRequestException(
-        'Já tens um orçamento pendente para este pedido.',
+        'Já tem um orçamento pendente para este pedido.',
       );
     }
 
@@ -434,7 +434,7 @@ export class ServiceQuotesService {
 
     if (!request || !this.isOpenToQuotes(request.status)) {
       throw new BadRequestException(
-        'Apenas pedidos OPEN ou QUOTED aceitam novos orçamentos.',
+        'Só pedidos abertos ou com orçamentos aceitam novos orçamentos.',
       );
     }
 
@@ -480,7 +480,7 @@ export class ServiceQuotesService {
   }) {
     if (quote.status !== ServiceQuoteStatus.PENDING) {
       throw new BadRequestException(
-        'Apenas orçamentos pendentes podem ser aceites.',
+        'Só orçamentos pendentes podem ser aceites.',
       );
     }
 
@@ -490,7 +490,7 @@ export class ServiceQuotesService {
 
     if (!this.isOpenToQuotes(quote.request.status)) {
       throw new BadRequestException(
-        'Apenas pedidos OPEN ou QUOTED podem ter orçamentos aceites.',
+        'Só pedidos abertos ou com orçamentos podem ter orçamentos aceites.',
       );
     }
   }
@@ -711,7 +711,7 @@ export class ServiceQuotesService {
     if (request.isUrgent) {
       if (!request.service.acceptsUrgent) {
         throw new BadRequestException(
-          'O serviço não aceita pedidos urgentes — não envies majoração.',
+          'O serviço não aceita pedidos urgentes: não envie o acréscimo.',
         );
       }
       const surchargePct = request.service.urgentSurcharge
@@ -751,7 +751,7 @@ export class ServiceQuotesService {
 
     if (roundMoney(total - amount) !== 0) {
       throw new BadRequestException(
-        'Pedido não urgente: totalAmount deve ser igual a amount.',
+        'Pedido não urgente: totalAmount tem de ser igual a amount.',
       );
     }
   }

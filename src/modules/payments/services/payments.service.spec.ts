@@ -763,7 +763,7 @@ describe('PaymentsService', () => {
 
       const result = await service.release(CLIENT_ID, PAYMENT_ID);
 
-      expect(result.message).toBe('Pagamento liberado com sucesso.');
+      expect(result.message).toBe('Pagamento libertado com sucesso.');
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
 
@@ -772,7 +772,7 @@ describe('PaymentsService', () => {
 
       const result = await service.release(ADMIN_ID, PAYMENT_ID);
 
-      expect(result.message).toBe('Pagamento liberado com sucesso.');
+      expect(result.message).toBe('Pagamento libertado com sucesso.');
     });
 
     // CHECKPOINT 1 (D1): a reserva fica ACTIVE (equipamento com o cliente),

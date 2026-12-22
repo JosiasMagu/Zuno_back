@@ -43,7 +43,7 @@ export function IsMzPhone() {
     Transform(({ value }) => toE164WhenPossible(value)),
     Matches(E164_MZ_MOBILE, {
       message:
-        'Indica um número de telemóvel moçambicano válido, por exemplo 841234567.',
+        'Indique um número de telemóvel moçambicano válido, por exemplo 841234567.',
     }),
   );
 }
@@ -58,7 +58,7 @@ class FitsInBcrypt implements ValidatorConstraintInterface {
   }
 
   defaultMessage(): string {
-    return 'A password é demasiado longa.';
+    return 'A palavra-passe é demasiado longa.';
   }
 }
 
@@ -71,7 +71,7 @@ class NotCommonPassword implements ValidatorConstraintInterface {
   }
 
   defaultMessage(): string {
-    return 'Essa password é demasiado comum. Escolhe outra.';
+    return 'Essa palavra-passe é demasiado comum. Escolha outra.';
   }
 }
 
@@ -84,7 +84,7 @@ export function IsNewPassword() {
   return applyDecorators(
     IsString(),
     MinLength(PASSWORD_MIN_LENGTH, {
-      message: `A password tem de ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`,
+      message: `A palavra-passe tem de ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`,
     }),
     Validate(FitsInBcrypt),
     Validate(NotCommonPassword),

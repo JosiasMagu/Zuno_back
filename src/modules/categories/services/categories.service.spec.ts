@@ -245,7 +245,7 @@ describe('CategoriesService', () => {
         }),
       ).rejects.toThrow(
         new BadRequestException(
-          'Não é permitido vincular a uma categoria pai inativa.',
+          'Não é permitido ligar a uma categoria pai inactiva.',
         ),
       );
     });
@@ -415,7 +415,7 @@ describe('CategoriesService', () => {
         name: 'Agricultura',
       });
 
-      expect(result.message).toBe('Categoria atualizada com sucesso.');
+      expect(result.message).toBe('Categoria actualizada com sucesso.');
       const updateCall = prisma.category.update.mock.calls[0][0] as {
         data: Record<string, unknown>;
       };
@@ -472,7 +472,7 @@ describe('CategoriesService', () => {
       const result = await service.update(ADMIN_ID, CAT_ID, {
         name: 'Construção',
       });
-      expect(result.message).toBe('Categoria atualizada com sucesso.');
+      expect(result.message).toBe('Categoria actualizada com sucesso.');
     });
 
     it('lança NotFoundException se categoria não existe', async () => {
@@ -527,7 +527,7 @@ describe('CategoriesService', () => {
         service.update(ADMIN_ID, CAT_ID, { parentId: PARENT_ID }),
       ).rejects.toThrow(
         new BadRequestException(
-          'Não é permitido vincular a uma categoria pai inativa.',
+          'Não é permitido ligar a uma categoria pai inactiva.',
         ),
       );
     });
@@ -617,7 +617,7 @@ describe('CategoriesService', () => {
 
       await expect(service.remove(ADMIN_ID, CAT_ID)).rejects.toThrow(
         new BadRequestException(
-          'Não é possível remover uma categoria que possui subcategorias ativas.',
+          'Não é possível remover uma categoria que tem subcategorias activas.',
         ),
       );
       expect(prisma.category.update).not.toHaveBeenCalled();
@@ -629,7 +629,7 @@ describe('CategoriesService', () => {
 
       await expect(service.remove(ADMIN_ID, CAT_ID)).rejects.toThrow(
         new BadRequestException(
-          'Não é possível remover uma categoria que possui equipamentos vinculados.',
+          'Não é possível remover uma categoria que tem equipamentos ligados.',
         ),
       );
       expect(prisma.category.update).not.toHaveBeenCalled();
@@ -641,7 +641,7 @@ describe('CategoriesService', () => {
 
       await expect(service.remove(ADMIN_ID, CAT_ID)).rejects.toThrow(
         new BadRequestException(
-          'Não é possível remover uma categoria que possui serviços vinculados.',
+          'Não é possível remover uma categoria que tem serviços ligados.',
         ),
       );
       expect(prisma.category.update).not.toHaveBeenCalled();
@@ -844,7 +844,7 @@ describe('CategoriesService', () => {
         service.update(ADMIN_ID, CAT_ID, { kind: CategoryKind.EQUIPMENT }),
       ).rejects.toThrow(
         new BadRequestException(
-          'Esta categoria tem subcategorias de outro tipo. Muda primeiro o tipo delas.',
+          'Esta categoria tem subcategorias de outro tipo. Mude primeiro o tipo delas.',
         ),
       );
     });
@@ -881,7 +881,7 @@ describe('CategoriesService', () => {
         service.update(ADMIN_ID, CAT_ID, { isActive: false }),
       ).rejects.toThrow(
         new BadRequestException(
-          'Não é possível remover uma categoria que possui equipamentos vinculados.',
+          'Não é possível remover uma categoria que tem equipamentos ligados.',
         ),
       );
     });
@@ -929,7 +929,7 @@ describe('CategoriesService', () => {
         service.update(ADMIN_ID, CAT_ID, { isActive: true }),
       ).rejects.toThrow(
         new BadRequestException(
-          'A categoria pai está desactivada. Reactiva-a primeiro, ou tira esta categoria de debaixo dela.',
+          'A categoria pai está desactivada. Reactive-a primeiro, ou tire esta categoria de debaixo dela.',
         ),
       );
     });
@@ -953,7 +953,7 @@ describe('CategoriesService', () => {
         service.create(ADMIN_ID, { name: 'Construção' }),
       ).rejects.toThrow(
         new BadRequestException(
-          'Já existe uma categoria desactivada com esse nome. Reactiva-a em vez de criar outra.',
+          'Já existe uma categoria desactivada com esse nome. Reactive-a em vez de criar outra.',
         ),
       );
     });

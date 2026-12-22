@@ -26,6 +26,20 @@ export class CreateCategoryDto {
   name!: string;
 
   @ApiPropertyOptional({
+    example: 'Photography',
+    description:
+      'Nome da categoria em inglês, para a aplicação em inglês. Sem ele, mostra-se o nome em português.',
+    minLength: 2,
+    maxLength: 120,
+  })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  nameEn?: string;
+
+  @ApiPropertyOptional({
     example: 'https://example.com/icon.png',
     description: 'URL do ícone da categoria',
     maxLength: 500,

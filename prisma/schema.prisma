@@ -25,6 +25,9 @@ model User {
   avatarUrl             String?
   bio                   String?
   pushToken             String?
+  /// A língua da aplicação ("pt" ou "en"), para escrever as notificações
+  /// nessa língua. Acompanha o cabeçalho Accept-Language dos pedidos.
+  language              String    @default("pt") @db.VarChar(2)
   payoutMsisdn          String?
   listingsSuspendedUntil DateTime?
   /// Até quando os pagamentos para esta conta esperam, depois de ela ter sido
@@ -114,6 +117,8 @@ model AuthSession {
 model Category {
   id        String       @id @default(uuid())
   name      String
+  /// O nome em inglês. Sem ele, a aplicação em inglês mostra o nome em português.
+  nameEn    String?      @db.VarChar(120)
   slug      String       @unique
   iconUrl   String?
   isActive  Boolean      @default(true)

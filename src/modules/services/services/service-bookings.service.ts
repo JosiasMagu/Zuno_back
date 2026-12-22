@@ -54,7 +54,7 @@ const BOOKING_INCLUDE = {
 } satisfies Prisma.ServiceBookingInclude;
 
 const BOOKING_CHANGED =
-  'A reserva mudou de estado enquanto o pedido era tratado. Actualiza e tenta de novo.';
+  'A reserva mudou de estado enquanto o pedido era tratado. Actualize e tente de novo.';
 
 /** Quantas reservas o job de expiração trata de cada vez. */
 const JOB_BATCH_SIZE = 50;
@@ -114,7 +114,7 @@ export class ServiceBookingsService {
     }
 
     if (!(await this.positionOf(userId, booking))) {
-      throw new ForbiddenException('Não tens permissão para ver esta reserva.');
+      throw new ForbiddenException('Não tem permissão para ver esta reserva.');
     }
 
     return {
@@ -127,7 +127,7 @@ export class ServiceBookingsService {
     await this.assertIsProviderOf(
       providerId,
       bookingId,
-      'Apenas o provider da reserva pode iniciá-la.',
+      'Só o fornecedor da reserva a pode iniciar.',
     );
 
     const started = await this.runSerializable((tx) =>
@@ -153,7 +153,7 @@ export class ServiceBookingsService {
     await this.assertIsProviderOf(
       providerId,
       bookingId,
-      'Apenas o provider da reserva pode concluí-la.',
+      'Só o fornecedor da reserva a pode concluir.',
     );
 
     const completed = await this.runSerializable((tx) =>
@@ -171,7 +171,7 @@ export class ServiceBookingsService {
 
     return {
       message:
-        'Execução concluída. O cliente deve agora confirmar a entrega e libertar o pagamento.',
+        'Trabalho concluído. O cliente tem agora de confirmar e libertar o pagamento.',
       data: ServiceBookingPresenter.toItem(completed),
     };
   }
@@ -204,7 +204,7 @@ export class ServiceBookingsService {
 
     if (!party) {
       throw new ForbiddenException(
-        'Não tens permissão para cancelar esta reserva.',
+        'Não tem permissão para cancelar esta reserva.',
       );
     }
 
@@ -324,13 +324,13 @@ export class ServiceBookingsService {
 
     if (fresh?.status !== ServiceBookingStatus.PENDING) {
       throw new BadRequestException(
-        'Apenas reservas PENDING podem ser iniciadas.',
+        'Só reservas pendentes podem ser iniciadas.',
       );
     }
 
     if (fresh.payment?.status !== PaymentStatus.HELD) {
       throw new BadRequestException(
-        'Só podes iniciar a execução com o pagamento em estado HELD.',
+        'Só pode começar com o pagamento confirmado.',
       );
     }
 
@@ -355,7 +355,7 @@ export class ServiceBookingsService {
 
     if (fresh?.status !== ServiceBookingStatus.IN_PROGRESS) {
       throw new BadRequestException(
-        'Apenas reservas IN_PROGRESS podem ser concluídas.',
+        'Só reservas em curso podem ser concluídas.',
       );
     }
 
@@ -474,7 +474,7 @@ export class ServiceBookingsService {
     ) {
       throw ApiErrors.badRequest(
         ErrorCode.SERVICE_BOOKING_IN_PROGRESS,
-        'O serviço já começou e a reserva já não pode ser cancelada. Se houve um problema, abre uma disputa.',
+        'O serviço já começou e a reserva já não pode ser cancelada. Se houve um problema, abra uma disputa.',
       );
     }
   }

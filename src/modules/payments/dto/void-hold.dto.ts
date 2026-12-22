@@ -11,7 +11,7 @@ export class VoidHoldDto {
   })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
-  @MinLength(10, { message: 'Explica o motivo em pelo menos 10 caracteres.' })
+  @MinLength(10, { message: 'Explique o motivo em pelo menos 10 caracteres.' })
   @MaxLength(500)
   reason!: string;
 }

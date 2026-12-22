@@ -79,7 +79,7 @@ const PAYMENT_INCLUDE = {
 } as const;
 
 const paymentChanged = writeConflict(
-  'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualiza e tenta de novo.',
+  'Outro pedido mexeu neste pagamento ao mesmo tempo. Actualize e tente de novo.',
 );
 
 /**
@@ -155,7 +155,7 @@ export class HoldVoidService {
       });
       if (setAside > 0) {
         throw new BadRequestException(
-          'Esta confirmação deixou dinheiro em excesso por atribuir. Resolve-o primeiro em dinheiro por atribuir.',
+          'Esta confirmação deixou dinheiro em excesso por atribuir. Resolva-o primeiro em dinheiro por atribuir.',
         );
       }
     }
@@ -284,7 +284,7 @@ export class HoldVoidService {
     if (payment.heldById === adminId) {
       throw ApiErrors.forbidden(
         ErrorCode.MONEY_CONTROL_VIOLATION,
-        'Quem confirmou a entrada não a anula. Pede a outro admin.',
+        'Quem confirmou a entrada não a anula. Peça a outro admin.',
       );
     }
     assertNotPartyToPayment(adminId, payment);
@@ -317,7 +317,7 @@ export class HoldVoidService {
 
     if (user?.role !== UserRole.ADMIN) {
       throw new ForbiddenException(
-        'Não tens permissão para executar esta operação.',
+        'Não tem permissão para fazer esta operação.',
       );
     }
   }

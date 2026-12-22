@@ -39,14 +39,14 @@ export class PropertyPhotosService {
 
     if (files.length > MAX_PHOTOS_PER_UPLOAD) {
       throw new BadRequestException(
-        `Máximo de ${MAX_PHOTOS_PER_UPLOAD} fotos por envio. Faz envios separados para mais.`,
+        `Máximo de ${MAX_PHOTOS_PER_UPLOAD} fotos por envio. Faça envios separados para mais.`,
       );
     }
 
     const { property, viewer } = await this.managed(
       userId,
       propertyId,
-      'Não tens permissão para adicionar fotos a este imóvel.',
+      'Não tem permissão para adicionar fotos a este imóvel.',
     );
 
     const current = await this.prisma.propertyPhoto.findMany({
@@ -58,7 +58,7 @@ export class PropertyPhotosService {
     if (files.length > remaining) {
       throw new BadRequestException(
         remaining > 0
-          ? `Só podes adicionar mais ${remaining} foto(s). O imóvel já tem ${current.length}.`
+          ? `Só pode adicionar mais ${remaining} foto(s). O imóvel já tem ${current.length}.`
           : `Limite máximo de ${MAX_PHOTOS_PER_PROPERTY} fotos por imóvel atingido.`,
       );
     }
@@ -109,7 +109,7 @@ export class PropertyPhotosService {
     await this.managed(
       userId,
       propertyId,
-      'Não tens permissão para esta operação.',
+      'Não tem permissão para esta operação.',
     );
     await this.photoOf(propertyId, photoId);
 
@@ -138,7 +138,7 @@ export class PropertyPhotosService {
     const { property, viewer } = await this.managed(
       userId,
       propertyId,
-      'Não tens permissão para apagar esta foto.',
+      'Não tem permissão para apagar esta foto.',
     );
     const photo = await this.photoOf(propertyId, photoId);
 

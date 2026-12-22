@@ -829,7 +829,7 @@ describe('ServicesService', () => {
       });
 
       expect(updateData().status).toBeUndefined();
-      expect(result.message).toBe('Serviço atualizado com sucesso.');
+      expect(result.message).toBe('Serviço actualizado com sucesso.');
     });
 
     it('volta à revisão quando o provider muda a descrição', async () => {
@@ -977,7 +977,7 @@ describe('ServicesService', () => {
 
       await expect(service.remove(PROVIDER_ID, SERVICE_ID)).rejects.toThrow(
         new BadRequestException(
-          'Este serviço tem reservas em curso. Pausa o anúncio para não receber mais pedidos e remove-o quando elas terminarem.',
+          'Este serviço tem reservas em curso. Pause o anúncio para não receber mais pedidos e remova-o quando elas terminarem.',
         ),
       );
       expect(prisma.service.update).not.toHaveBeenCalled();

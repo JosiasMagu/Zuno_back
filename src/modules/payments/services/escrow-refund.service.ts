@@ -163,7 +163,7 @@ export class EscrowRefundService {
         outflow(
           LedgerParty.PLATFORM,
           split.platformCut,
-          'Platform fee sobre a retenção do cancelamento.',
+          'Comissão da Zuno sobre a retenção do cancelamento.',
         ),
       ].filter((entry) => entry.amount > 0),
     );

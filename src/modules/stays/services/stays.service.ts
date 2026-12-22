@@ -137,7 +137,7 @@ type StayForDecision = Prisma.StayGetPayload<{
 }>;
 
 const STAY_CHANGED =
-  'A estadia mudou de estado enquanto o pedido era tratado. Actualiza e tenta de novo.';
+  'A estadia mudou de estado enquanto o pedido era tratado. Actualize e tente de novo.';
 
 const NIGHTS_TAKEN = 'Algumas dessas noites já estão reservadas.';
 
@@ -244,7 +244,7 @@ export class StaysService {
           note: dto.note ?? null,
         }),
       writeConflict(
-        'Outro pedido para este imóvel entrou ao mesmo tempo. Tenta de novo.',
+        'Outro pedido para este imóvel entrou ao mesmo tempo. Tente de novo.',
       ),
     );
 
@@ -261,7 +261,7 @@ export class StaysService {
 
     this.notify(property.owner.pushToken, {
       title: '🏠 Novo pedido de estadia',
-      body: `${stay.client.name} quer ficar em "${property.title}" ${plan.nights} noite(s). Tens até ${this.formatDeadline(stay.expiresAt)} para responder.`,
+      body: `${stay.client.name} quer ficar em "${property.title}" ${plan.nights} noite(s). Tem até ${this.formatDeadline(stay.expiresAt)} para responder.`,
       data: { type: 'stay_request', stayId: stay.id },
     });
 
@@ -295,7 +295,7 @@ export class StaysService {
         ...(query.status ? { status: query.status } : {}),
       },
       query,
-      'Estadias dos teus imóveis obtidas com sucesso.',
+      'Estadias dos seus imóveis obtidas com sucesso.',
     );
   }
 
@@ -311,7 +311,7 @@ export class StaysService {
     const isAdmin = viewer.role === UserRole.ADMIN;
 
     if (!isAdmin && stay.clientId !== userId && stay.ownerId !== userId) {
-      throw new ForbiddenException('Não tens permissão para ver esta estadia.');
+      throw new ForbiddenException('Não tem permissão para ver esta estadia.');
     }
 
     const seesAddress =
@@ -343,7 +343,7 @@ export class StaysService {
 
     if (stay.status !== BookingStatus.PENDING) {
       throw new BadRequestException(
-        'Apenas pedidos pendentes podem ser confirmados.',
+        'Só pedidos pendentes podem ser confirmados.',
       );
     }
     this.assertBeforeCheckIn(stay);
@@ -358,14 +358,14 @@ export class StaysService {
 
     this.notify(stay.client.pushToken, {
       title: '✅ Estadia confirmada',
-      body: `${stay.owner.name} confirmou a tua estadia em "${stay.property.title}". Paga até ${this.formatDeadline(confirmed.expiresAt)} para a garantir.`,
+      body: `${stay.owner.name} confirmou a sua estadia em "${stay.property.title}". Pague até ${this.formatDeadline(confirmed.expiresAt)} para a garantir.`,
       data: { type: 'stay', stayId: id },
     });
 
     for (const other of declined) {
       this.notify(other.client.pushToken, {
         title: 'Pedido de estadia recusado',
-        body: `As noites que pediste em "${stay.property.title}" já foram reservadas.`,
+        body: `As noites que pediu em "${stay.property.title}" já foram reservadas.`,
         data: { type: 'stay', stayId: other.id },
       });
     }
@@ -383,7 +383,7 @@ export class StaysService {
 
     if (stay.status !== BookingStatus.PENDING) {
       throw new BadRequestException(
-        'Apenas pedidos pendentes podem ser recusados.',
+        'Só pedidos pendentes podem ser recusados.',
       );
     }
 
@@ -414,7 +414,7 @@ export class StaysService {
 
     this.notify(stay.client.pushToken, {
       title: 'Pedido de estadia recusado',
-      body: `${stay.owner.name} recusou o teu pedido para "${stay.property.title}".`,
+      body: `${stay.owner.name} recusou o seu pedido para "${stay.property.title}".`,
       data: { type: 'stay', stayId: id },
     });
 
@@ -447,7 +447,7 @@ export class StaysService {
 
     if (!isAdmin && !byClient && !byOwner) {
       throw new ForbiddenException(
-        'Não tens permissão para cancelar esta estadia.',
+        'Não tem permissão para cancelar esta estadia.',
       );
     }
 
@@ -475,7 +475,7 @@ export class StaysService {
       title: '❌ Estadia cancelada',
       body: byClient
         ? `${stay.client.name} cancelou a estadia em "${stay.property.title}".`
-        : `A tua estadia em "${stay.property.title}" foi cancelada.`,
+        : `A sua estadia em "${stay.property.title}" foi cancelada.`,
       data: { type: 'stay', stayId: id },
     });
 
@@ -577,7 +577,7 @@ export class StaysService {
 
     this.notify(stay.owner.pushToken, {
       title: '🚪 Saída antecipada',
-      body: `${stay.client.name} saiu mais cedo de "${stay.property.title}". Confirma que a casa ficou em ordem para devolver a caução.`,
+      body: `${stay.client.name} saiu mais cedo de "${stay.property.title}". Confirme que a casa ficou em ordem para devolver a caução.`,
       data: { type: 'stay', stayId: id },
     });
 
@@ -707,7 +707,7 @@ export class StaysService {
 
     if (clientId !== null && property.ownerId === clientId) {
       throw new BadRequestException(
-        'Não podes reservar uma estadia no teu próprio imóvel.',
+        'Não pode reservar uma estadia no seu próprio imóvel.',
       );
     }
   }
@@ -800,7 +800,7 @@ export class StaysService {
     if (open.length >= STAY_OPEN_REQUESTS_PER_CLIENT) {
       throw ApiErrors.badRequest(
         ErrorCode.STAY_TOO_MANY_OPEN,
-        `Tens ${open.length} pedidos de estadia em aberto. Espera pela resposta, paga ou cancela algum antes de fazeres outro.`,
+        `Tem ${open.length} pedidos de estadia em aberto. Espere pela resposta, pague ou cancele algum antes de fazer outro.`,
       );
     }
 
@@ -812,7 +812,7 @@ export class StaysService {
     );
     if (repeated) {
       throw new BadRequestException(
-        'Já tens um pedido para este imóvel nessas noites.',
+        'Já tem um pedido para este imóvel nessas noites.',
       );
     }
 
@@ -872,7 +872,7 @@ export class StaysService {
 
     if (fresh?.status !== BookingStatus.PENDING) {
       throw new BadRequestException(
-        'Apenas pedidos pendentes podem ser confirmados.',
+        'Só pedidos pendentes podem ser confirmados.',
       );
     }
 
@@ -970,7 +970,7 @@ export class StaysService {
       status !== BookingStatus.CONFIRMED
     ) {
       throw new BadRequestException(
-        'Apenas estadias pendentes ou confirmadas podem ser canceladas.',
+        'Só estadias pendentes ou confirmadas podem ser canceladas.',
       );
     }
   }
@@ -1058,7 +1058,7 @@ export class StaysService {
     if (payment?.status === PaymentStatus.HELD) {
       throw ApiErrors.badRequest(
         ErrorCode.STAY_CHECK_IN_PASSED,
-        'A hora de entrada já passou e a estadia já não pode ser cancelada. Se houve um problema com a casa ou as chaves, abre uma disputa.',
+        'A hora de entrada já passou e a estadia já não pode ser cancelada. Se houve um problema com a casa ou as chaves, abra uma disputa.',
       );
     }
   }
@@ -1279,8 +1279,8 @@ export class StaysService {
       body: expired.wasPending
         ? `O dono de "${title}" não respondeu a tempo e o pedido expirou.`
         : expired.declaredReference
-          ? `Não foi possível confirmar o pagamento da estadia em "${title}" e ela expirou. Se pagaste, contacta o suporte com a referência M-Pesa.`
-          : `A tua estadia em "${title}" expirou porque o pagamento não foi feito a tempo.`,
+          ? `Não foi possível confirmar o pagamento da estadia em "${title}" e ela expirou. Se pagou, contacte o suporte com a referência M-Pesa.`
+          : `A sua estadia em "${title}" expirou porque o pagamento não foi feito a tempo.`,
       data: { type: 'stay', stayId },
     });
   }
@@ -1306,13 +1306,13 @@ export class StaysService {
 
     const when = this.formatDeadline(stay.checkInAt);
     this.notify(stay.client.pushToken, {
-      title: '🏠 A tua estadia é amanhã',
-      body: `A entrada em "${stay.property.title}" é ${when}. Quando receberes as chaves, confirma na app.`,
+      title: '🏠 A sua estadia é amanhã',
+      body: `A entrada em "${stay.property.title}" é ${when}. Quando receber as chaves, confirme na app.`,
       data: { type: 'stay', stayId },
     });
     this.notify(stay.owner.pushToken, {
       title: '🏠 Hóspede amanhã',
-      body: `A entrada em "${stay.property.title}" é ${when}. Prepara a casa e as chaves.`,
+      body: `A entrada em "${stay.property.title}" é ${when}. Prepare a casa e as chaves.`,
       data: { type: 'stay', stayId },
     });
   }
@@ -1402,7 +1402,7 @@ export class StaysService {
   }) {
     this.notify(stay.client.pushToken, {
       title: '🎉 Estadia concluída',
-      body: `A tua estadia em "${stay.property.title}" foi concluída e a caução, se houver, vai ser devolvida. Deixa a tua avaliação!`,
+      body: `A sua estadia em "${stay.property.title}" foi concluída e a caução, se houver, vai ser devolvida. Deixe a sua avaliação!`,
       data: { type: 'stay', stayId: stay.id },
     });
   }

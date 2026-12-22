@@ -41,7 +41,7 @@ const REVIEWABLE_SERVICE_BOOKING_STATUSES: ServiceBookingStatus[] = [
 
 type TxClient = Prisma.TransactionClient;
 
-const ALREADY_REVIEWED = 'Já submeteste uma avaliação para esta reserva.';
+const ALREADY_REVIEWED = 'Já enviou uma avaliação para esta reserva.';
 const NOTHING_TO_REVIEW =
   'Esta reserva foi cancelada e o valor foi todo devolvido, por isso não há o que avaliar.';
 
@@ -203,7 +203,7 @@ export class ReviewsService {
 
     if (targets.length !== 1) {
       throw new BadRequestException(
-        'Forneça exactamente um de bookingId, serviceBookingId ou stayId.',
+        'Indique exactamente um de bookingId, serviceBookingId ou stayId.',
       );
     }
 
@@ -303,7 +303,7 @@ export class ReviewsService {
     }
 
     return {
-      message: 'Avaliação submetida com sucesso.',
+      message: 'Avaliação enviada.',
       data: ReviewPresenter.toItem(review),
     };
   }
@@ -393,7 +393,7 @@ export class ReviewsService {
     }
 
     return {
-      message: 'Avaliação submetida com sucesso.',
+      message: 'Avaliação enviada.',
       data: ReviewPresenter.toItem(review),
     };
   }
@@ -482,7 +482,7 @@ export class ReviewsService {
     }
 
     return {
-      message: 'Avaliação submetida com sucesso.',
+      message: 'Avaliação enviada.',
       data: ReviewPresenter.toItem(review),
     };
   }
@@ -704,7 +704,7 @@ export class ReviewsService {
       },
       query,
     );
-    return { ...result, message: 'As tuas avaliações obtidas com sucesso.' };
+    return { ...result, message: 'As suas avaliações obtidas com sucesso.' };
   }
 
   async canReview(userId: string, bookingId: string) {
@@ -851,7 +851,7 @@ export class ReviewsService {
 
     if (!isClient && !isProvider) {
       throw new ForbiddenException(
-        'Não tens permissão para avaliar esta reserva.',
+        'Não tem permissão para avaliar esta reserva.',
       );
     }
 
@@ -887,7 +887,7 @@ export class ReviewsService {
         message: 'Verificação concluída.',
         data: {
           canReview: false,
-          reason: 'Não és participante desta reserva.',
+          reason: 'Não participa nesta reserva.',
         },
       };
     }
@@ -931,7 +931,7 @@ export class ReviewsService {
     if (existing) {
       return {
         message: 'Verificação concluída.',
-        data: { canReview: false, reason: 'Já avaliaste esta reserva.' },
+        data: { canReview: false, reason: 'Já avaliou esta reserva.' },
       };
     }
 

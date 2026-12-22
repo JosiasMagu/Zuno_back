@@ -262,7 +262,7 @@ export class EquipmentController {
   @ApiBody({ type: UpdateEquipmentDto })
   @ApiResponse({
     status: 200,
-    description: 'Equipamento atualizado com sucesso.',
+    description: 'Equipamento actualizado com sucesso.',
   })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })
   @ApiResponse({ status: 404, description: 'Equipamento não encontrado.' })

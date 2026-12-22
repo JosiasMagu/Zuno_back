@@ -85,9 +85,7 @@ export class ServiceRequestsService {
     }
 
     if (service.providerId === clientId) {
-      throw new BadRequestException(
-        'Não podes solicitar o teu próprio serviço.',
-      );
+      throw new BadRequestException('Não pode pedir o seu próprio serviço.');
     }
 
     if (dto.isUrgent && !service.acceptsUrgent) {
@@ -102,7 +100,7 @@ export class ServiceRequestsService {
 
     if (expiresAt.getTime() <= Date.now()) {
       throw new BadRequestException(
-        'A data de expiração deve estar no futuro.',
+        'A data de expiração tem de estar no futuro.',
       );
     }
 
@@ -242,7 +240,7 @@ export class ServiceRequestsService {
       request.service?.providerId === userId;
 
     if (!canAccess)
-      throw new ForbiddenException('Não tens permissão para ver este pedido.');
+      throw new ForbiddenException('Não tem permissão para ver este pedido.');
 
     return {
       message: 'Pedido obtido com sucesso.',
@@ -259,14 +257,12 @@ export class ServiceRequestsService {
     if (!request) throw new NotFoundException('Pedido não encontrado.');
 
     if (request.clientId !== userId) {
-      throw new ForbiddenException(
-        'Apenas o cliente do pedido pode cancelá-lo.',
-      );
+      throw new ForbiddenException('Só o cliente do pedido o pode cancelar.');
     }
 
     if (!CANCELLABLE.includes(request.status)) {
       throw new BadRequestException(
-        'Apenas pedidos em estado OPEN ou QUOTED podem ser cancelados.',
+        'Só pedidos abertos ou com orçamentos podem ser cancelados.',
       );
     }
 
@@ -280,7 +276,7 @@ export class ServiceRequestsService {
       if (count === 0) {
         throw ApiErrors.conflict(
           ErrorCode.CONFLICT,
-          'O pedido mudou de estado enquanto era cancelado. Actualiza e tenta de novo.',
+          'O pedido mudou de estado enquanto era cancelado. Actualize e tente de novo.',
         );
       }
 

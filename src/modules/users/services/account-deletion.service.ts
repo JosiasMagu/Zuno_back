@@ -72,9 +72,6 @@ const OPEN_REQUEST_STATUSES: ServiceRequestStatus[] = [
 /** O nome que os outros passam a ver nas conversas, avaliações e histórico. */
 export const DELETED_ACCOUNT_NAME = 'Conta eliminada';
 
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
-
 /**
  * Eliminar a conta, a pedido do próprio (exigido pela Apple e pelo Google).
  *
@@ -257,46 +254,49 @@ export class AccountDeletionService {
       ]);
 
     const blockers: DeletionBlocker[] = [];
+    // Each text is whole, number included, so it can be translated as one.
     const add = (kind: DeletionBlockerKind, count: number, label: string) => {
       if (count > 0) blockers.push({ kind, count, label });
     };
     add(
       'BOOKINGS',
       bookings,
-      plural(
-        bookings,
-        'aluguer de equipamento em curso',
-        'alugueres de equipamento em curso',
-      ),
+      bookings === 1
+        ? `${bookings} aluguer de equipamento em curso`
+        : `${bookings} alugueres de equipamento em curso`,
     );
-    add('STAYS', stays, plural(stays, 'estadia em curso', 'estadias em curso'));
+    add(
+      'STAYS',
+      stays,
+      stays === 1 ? `${stays} estadia em curso` : `${stays} estadias em curso`,
+    );
     add(
       'SERVICE_BOOKINGS',
       serviceBookings,
-      plural(serviceBookings, 'serviço em curso', 'serviços em curso'),
+      serviceBookings === 1
+        ? `${serviceBookings} serviço em curso`
+        : `${serviceBookings} serviços em curso`,
     );
     add(
       'VISITS',
       visits,
-      plural(
-        visits,
-        'visita a uma casa por terminar',
-        'visitas a casas por terminar',
-      ),
+      visits === 1
+        ? `${visits} visita a uma casa por terminar`
+        : `${visits} visitas a casas por terminar`,
     );
     add(
       'HELD_PAYMENTS',
       held,
-      plural(
-        held,
-        'pagamento retido pela Zuno',
-        'pagamentos retidos pela Zuno',
-      ),
+      held === 1
+        ? `${held} pagamento retido pela Zuno`
+        : `${held} pagamentos retidos pela Zuno`,
     );
     add(
       'PAYOUTS',
       payouts,
-      plural(payouts, 'pagamento por receber', 'pagamentos por receber'),
+      payouts === 1
+        ? `${payouts} pagamento por receber`
+        : `${payouts} pagamentos por receber`,
     );
     return blockers;
   }

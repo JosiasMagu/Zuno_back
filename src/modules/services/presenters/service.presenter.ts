@@ -19,6 +19,8 @@ type ServiceListEntity = {
   category: {
     id: string;
     name: string;
+    /** O nome em inglês, quando a categoria o tem. */
+    nameEn?: string | null;
     slug: string;
   };
   provider: {
@@ -58,6 +60,7 @@ function toNumber(value: unknown): number | null {
 const categoryOf = ({ category }: ServiceListEntity) => ({
   id: category.id,
   name: category.name,
+  ...(category.nameEn ? { nameEn: category.nameEn } : {}),
   slug: category.slug,
 });
 

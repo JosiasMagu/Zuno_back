@@ -112,7 +112,9 @@ describe('Catalog and moderation E2E', () => {
       );
 
       expect(response.status).toBe(200);
-      expect(response.body.message).toBe('Equipamento atualizado com sucesso.');
+      expect(response.body.message).toBe(
+        'Equipamento actualizado com sucesso.',
+      );
       expect(response.body.data).toMatchObject({
         status: 'ACTIVE',
         pricePerDay: 1800,
@@ -581,7 +583,7 @@ describe('Catalog and moderation E2E', () => {
 
       expect(response.status).toBe(400);
       expect(response.body.message).toBe(
-        'Esta categoria é de serviços. Escolhe uma categoria de equipamentos.',
+        'Esta categoria é de serviços. Escolha uma categoria de equipamentos.',
       );
       const account = await prisma().user.findUniqueOrThrow({
         where: { id: actors.client.userId },

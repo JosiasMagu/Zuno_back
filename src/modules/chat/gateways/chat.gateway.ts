@@ -164,7 +164,7 @@ export class ChatGateway
     try {
       await this.chatService.assertParticipant(userId, conversationId);
     } catch {
-      throw new WsException('Não tens acesso a esta conversa.');
+      throw new WsException('Não tem acesso a esta conversa.');
     }
 
     await client.join(conversationId);

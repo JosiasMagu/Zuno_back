@@ -19,6 +19,8 @@ type EquipmentListEntity = {
   category: {
     id: string;
     name: string;
+    /** O nome em inglês, quando a categoria o tem. */
+    nameEn?: string | null;
     slug: string;
   };
   owner: {
@@ -93,6 +95,9 @@ export class EquipmentPresenter {
       category: {
         id: equipment.category.id,
         name: equipment.category.name,
+        ...(equipment.category.nameEn
+          ? { nameEn: equipment.category.nameEn }
+          : {}),
         slug: equipment.category.slug,
       },
       owner: {
@@ -136,6 +141,9 @@ export class EquipmentPresenter {
       category: {
         id: equipment.category.id,
         name: equipment.category.name,
+        ...(equipment.category.nameEn
+          ? { nameEn: equipment.category.nameEn }
+          : {}),
         slug: equipment.category.slug,
       },
       owner: {
@@ -208,6 +216,9 @@ export class EquipmentPresenter {
       category: {
         id: equipment.category.id,
         name: equipment.category.name,
+        ...(equipment.category.nameEn
+          ? { nameEn: equipment.category.nameEn }
+          : {}),
         slug: equipment.category.slug,
       },
       owner: {

@@ -73,7 +73,7 @@ export class AuthController {
   @Throttle({ global: { ttl: 60_000, limit: 10 } })
   @ApiOperation({ summary: 'Autenticar utilizador' })
   @ApiBody({ type: LoginDto })
-  @ApiResponse({ status: 201, description: 'Login realizado com sucesso.' })
+  @ApiResponse({ status: 201, description: 'Sessão iniciada.' })
   @ApiResponse({ status: 401, description: 'Credenciais inválidas.' })
   login(@Body() dto: LoginDto, @RequestOrigin() origin: SessionOrigin) {
     return this.authService.login(dto, origin);
@@ -91,7 +91,7 @@ export class AuthController {
       'Devolve um par novo e invalida o refresh token apresentado. Um refresh token usado duas vezes termina a sessão.',
   })
   @ApiBody({ type: RefreshTokenDto })
-  @ApiResponse({ status: 201, description: 'Token renovado com sucesso.' })
+  @ApiResponse({ status: 201, description: 'Sessão renovada.' })
   @ApiResponse({ status: 401, description: 'Refresh token inválido.' })
   refresh(@Body() dto: RefreshTokenDto) {
     return this.authService.refreshToken(dto.refreshToken);
@@ -101,7 +101,7 @@ export class AuthController {
   @Throttle({ global: { ttl: 60_000, limit: 10 } })
   @ApiOperation({ summary: 'Encerrar sessão do utilizador' })
   @ApiBody({ type: RefreshTokenDto })
-  @ApiResponse({ status: 201, description: 'Logout realizado com sucesso.' })
+  @ApiResponse({ status: 201, description: 'Sessão terminada.' })
   logout(@Body() dto: RefreshTokenDto) {
     return this.authService.logout(dto.refreshToken);
   }
@@ -159,8 +159,8 @@ export class AuthController {
   @Throttle({ global: { ttl: 60_000, limit: 5 } })
   @ApiOperation({ summary: 'Alterar password (requer password actual)' })
   @ApiBody({ type: ChangePasswordDto })
-  @ApiResponse({ status: 201, description: 'Password alterada com sucesso.' })
-  @ApiResponse({ status: 400, description: 'Password actual incorrecta.' })
+  @ApiResponse({ status: 201, description: 'Palavra-passe alterada.' })
+  @ApiResponse({ status: 400, description: 'Palavra-passe actual incorrecta.' })
   @ApiResponse({
     status: 429,
     description: 'Número bloqueado por tentativas falhadas.',

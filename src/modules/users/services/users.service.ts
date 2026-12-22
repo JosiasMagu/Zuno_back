@@ -171,7 +171,7 @@ export class UsersService {
     }
 
     return {
-      message: 'Perfil atualizado com sucesso.',
+      message: 'Perfil actualizado com sucesso.',
       data: UserPresenter.toMe(updatedUser),
     };
   }
@@ -294,7 +294,7 @@ export class UsersService {
     void this.push.send({
       to: pushToken,
       title: 'Número de recebimento alterado',
-      body: `Os teus pagamentos passam a ir para o número terminado em ${payoutMsisdn.slice(-4)}. Se não foste tu, muda já a password.`,
+      body: `Os seus pagamentos passam a ir para o número terminado em ${payoutMsisdn.slice(-4)}. Se não foi você, mude já a palavra-passe.`,
       data: { type: 'payout_number_changed' },
     });
   }
@@ -308,7 +308,7 @@ export class UsersService {
    */
   async suspend(adminId: string, targetUserId: string, reason?: string) {
     if (adminId === targetUserId) {
-      throw new BadRequestException('Não podes suspender a tua própria conta.');
+      throw new BadRequestException('Não pode suspender a sua própria conta.');
     }
 
     const target = await this.prisma.user.findUnique({

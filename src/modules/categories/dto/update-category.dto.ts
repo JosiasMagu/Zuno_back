@@ -41,6 +41,21 @@ export class UpdateCategoryDto {
   name?: string;
 
   @ApiPropertyOptional({
+    example: 'Professional photography',
+    description:
+      'Novo nome em inglês. null tira-o, e a aplicação em inglês passa a mostrar o nome em português.',
+    minLength: 2,
+    maxLength: 120,
+    nullable: true,
+  })
+  @ValidateIf(hasValue)
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  nameEn?: string | null;
+
+  @ApiPropertyOptional({
     example: 'https://example.com/icon.png',
     description: 'Nova URL do ícone da categoria. null tira o ícone.',
     maxLength: 500,

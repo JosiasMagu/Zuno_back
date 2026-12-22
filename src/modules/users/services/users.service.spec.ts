@@ -362,7 +362,7 @@ describe('UsersService', () => {
         name: 'Daniel Actualizado',
       });
 
-      expect(result.message).toBe('Perfil atualizado com sucesso.');
+      expect(result.message).toBe('Perfil actualizado com sucesso.');
       expect(result.data.name).toBe('Daniel Actualizado');
     });
 
@@ -532,7 +532,7 @@ describe('UsersService', () => {
         email: 'novo@zuno.co.mz',
       });
 
-      expect(result.message).toBe('Perfil atualizado com sucesso.');
+      expect(result.message).toBe('Perfil actualizado com sucesso.');
       expect(prisma.user.update).toHaveBeenCalledTimes(1);
     });
 
@@ -651,7 +651,7 @@ describe('UsersService', () => {
 
     it('não mexe em nada quando a password actual é recusada', async () => {
       passwordConfirmation.confirm.mockRejectedValue(
-        new BadRequestException('Password actual incorrecta.'),
+        new BadRequestException('Palavra-passe actual incorrecta.'),
       );
 
       await expect(change()).rejects.toThrow(BadRequestException);

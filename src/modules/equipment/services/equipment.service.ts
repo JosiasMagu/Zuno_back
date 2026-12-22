@@ -65,6 +65,7 @@ const OWNER_DETAIL_SELECT = {
 const CATEGORY_SELECT = {
   id: true,
   name: true,
+  nameEn: true,
   slug: true,
 } as const;
 
@@ -119,13 +120,13 @@ const MODERATED_FIELDS: readonly string[] = [
 ];
 
 const NOT_FOUND = 'Equipamento não encontrado.';
-const UPDATED = 'Equipamento atualizado com sucesso.';
+const UPDATED = 'Equipamento actualizado com sucesso.';
 const SENT_TO_REVIEW =
   'Alterações guardadas. Como mudou o que tinha sido aprovado, o anúncio volta à revisão antes de ficar público.';
 const RESUBMITTED =
   'Alterações guardadas. O anúncio foi enviado de novo para revisão.';
 const REMOVAL_BLOCKED =
-  'Este equipamento tem reservas em curso. Pausa o anúncio para não receber mais e remove-o quando elas terminarem.';
+  'Este equipamento tem reservas em curso. Pause o anúncio para não receber mais e remova-o quando elas terminarem.';
 
 /** Quantos anúncios por página nas listas do dono e do admin, por omissão. */
 const DEFAULT_LISTINGS_PAGE_SIZE = 50;
@@ -155,7 +156,7 @@ export class EquipmentService {
       owner.listingsSuspendedUntil > new Date()
     ) {
       throw new ForbiddenException(
-        'A tua conta está temporariamente suspensa de publicar listagens devido a cancelamentos de reservas confirmadas.',
+        'A sua conta está temporariamente impedida de publicar anúncios por causa de cancelamentos de reservas confirmadas.',
       );
     }
 
@@ -202,7 +203,7 @@ export class EquipmentService {
     return {
       message: autoApprove
         ? 'Equipamento criado e publicado com sucesso.'
-        : 'Equipamento criado com sucesso. Aguarda aprovação do administrador.',
+        : 'Equipamento criado. Aguarda a aprovação do administrador.',
       // Acabado de criar, ainda não tem reservas: estão todas livres.
       data: EquipmentPresenter.toOwnerListingItem(equipment, quantity),
     };
@@ -369,7 +370,7 @@ export class EquipmentService {
     await this.managerRoleOf(
       userId,
       equipment.ownerId,
-      'Não tens permissão para ver este anúncio.',
+      'Não tem permissão para ver este anúncio.',
     );
 
     return {
@@ -631,8 +632,8 @@ export class EquipmentService {
           to: updated.owner.pushToken,
           title: 'Anúncio rejeitado',
           body: rejectionReason
-            ? `"${updated.title}" não foi aprovado. Motivo: ${rejectionReason.replace(/\.+$/, '')}. Corrige o anúncio e guarda para pedir nova revisão.`
-            : `"${updated.title}" não foi aprovado. Corrige o anúncio e guarda para pedir nova revisão.`,
+            ? `"${updated.title}" não foi aprovado. Motivo: ${rejectionReason.replace(/\.+$/, '')}. Corrija o anúncio e guarde para pedir nova revisão.`
+            : `"${updated.title}" não foi aprovado. Corrija o anúncio e guarde para pedir nova revisão.`,
           data: { type: 'equipment_rejected', equipmentId },
         })
         .catch(() => {});
@@ -685,13 +686,13 @@ export class EquipmentService {
 
     if (!canManage) {
       throw new ForbiddenException(
-        'Não tens permissão para alterar este equipamento.',
+        'Não tem permissão para alterar este equipamento.',
       );
     }
 
     if (equipment.status !== EquipmentStatus.ACTIVE) {
       throw new BadRequestException(
-        'Apenas equipamentos activos podem ter a disponibilidade alterada.',
+        'Só equipamentos activos podem ter a disponibilidade alterada.',
       );
     }
 
@@ -747,7 +748,7 @@ export class EquipmentService {
     const editorRole = await this.managerRoleOf(
       userId,
       existing.ownerId,
-      'Não tens permissão para editar este equipamento.',
+      'Não tem permissão para editar este equipamento.',
     );
 
     if (dto.availableNow === true) {
@@ -863,7 +864,7 @@ export class EquipmentService {
     const actorRole = await this.managerRoleOf(
       userId,
       existingEquipment.ownerId,
-      'Não tens permissão para remover este equipamento.',
+      'Não tem permissão para remover este equipamento.',
     );
 
     // Dentro da transacção, para não se cruzar com uma reserva que entra ao
@@ -885,7 +886,7 @@ export class EquipmentService {
         });
       },
       writeConflict(
-        'Entrou uma reserva enquanto removias o equipamento. Actualiza e tenta de novo.',
+        'Entrou uma reserva enquanto removia o equipamento. Actualize e tente de novo.',
       ),
     );
 
@@ -995,7 +996,7 @@ export class EquipmentService {
 
     if (!query.availableFrom || !query.availableTo) {
       throw new BadRequestException(
-        'availableFrom e availableTo devem ser fornecidos juntos.',
+        'availableFrom e availableTo têm de ser enviados juntos.',
       );
     }
 
@@ -1007,7 +1008,7 @@ export class EquipmentService {
       Number.isNaN(requestedEnd.getTime())
     ) {
       throw new BadRequestException(
-        'availableFrom/availableTo devem ser datas ISO válidas.',
+        'availableFrom/availableTo têm de ser datas ISO válidas.',
       );
     }
 
@@ -1016,7 +1017,7 @@ export class EquipmentService {
 
     if (endDate <= startDate) {
       throw new BadRequestException(
-        'availableTo deve ser posterior a availableFrom.',
+        'availableTo tem de ser depois de availableFrom.',
       );
     }
 
@@ -1064,7 +1065,7 @@ export class EquipmentService {
       owner.listingsSuspendedUntil > new Date()
     ) {
       throw new ForbiddenException(
-        'Os teus anúncios estão suspensos por cancelamentos de reservas confirmadas e ainda não podem voltar a aceitar reservas.',
+        'Os seus anúncios estão suspensos por cancelamentos de reservas confirmadas e ainda não podem voltar a aceitar reservas.',
       );
     }
   }
@@ -1077,7 +1078,7 @@ export class EquipmentService {
 
     if (!user || user.role !== UserRole.ADMIN) {
       throw new ForbiddenException(
-        'Não tens permissão para executar esta operação.',
+        'Não tem permissão para fazer esta operação.',
       );
     }
   }
@@ -1089,12 +1090,12 @@ export class EquipmentService {
     });
 
     if (!category) {
-      throw new BadRequestException('Categoria não encontrada ou inativa.');
+      throw new BadRequestException('Categoria não encontrada ou inactiva.');
     }
 
     if (category.kind === CategoryKind.SERVICE) {
       throw new BadRequestException(
-        'Esta categoria é de serviços. Escolhe uma categoria de equipamentos.',
+        'Esta categoria é de serviços. Escolha uma categoria de equipamentos.',
       );
     }
   }
@@ -1208,7 +1209,7 @@ export class EquipmentService {
         });
       },
       writeConflict(
-        'Entrou uma reserva enquanto alteravas a quantidade. Actualiza e tenta de novo.',
+        'Entrou uma reserva enquanto alterava a quantidade. Actualize e tente de novo.',
       ),
     );
   }

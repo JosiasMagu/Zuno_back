@@ -40,7 +40,7 @@ import { TIME_OF_DAY } from '../../stays/stay-rules';
 export const trimmed = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
-const TIME_MESSAGE = 'A hora deve estar no formato HH:mm (ex.: 14:00).';
+const TIME_MESSAGE = 'A hora tem de estar no formato HH:mm (ex.: 14:00).';
 
 /**
  * Um imóvel novo. O modo decide o que é obrigatório: estadia curta exige

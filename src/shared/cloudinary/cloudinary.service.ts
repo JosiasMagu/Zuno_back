@@ -146,7 +146,7 @@ export class CloudinaryService {
           if (error || !result) {
             return reject(
               new BadRequestException(
-                'Erro ao fazer upload da foto. Tenta novamente.',
+                'Erro ao carregar a foto. Tente novamente.',
               ),
             );
           }

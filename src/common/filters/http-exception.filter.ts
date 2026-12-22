@@ -9,6 +9,7 @@ import {
 import { Request, Response } from 'express';
 
 import { ErrorCode, inferErrorCode } from '../exceptions/error-codes';
+import { languageFrom, translate } from '../../shared/i18n/translate';
 import { captureUnhandled } from '../../shared/sentry/sentry';
 
 /**
@@ -29,7 +30,8 @@ import { captureUnhandled } from '../../shared/sentry/sentry';
  *   1. `ApiException` (campo `errorCode` no payload) — explícito; ou
  *   2. fallback inferido a partir do HTTP status.
  *
- * Erros 5xx são reportados ao Sentry (se configurado).
+ * A mensagem sai na língua do cabeçalho Accept-Language (português por
+ * omissão). Erros 5xx são reportados ao Sentry (se configurado).
  */
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -39,9 +41,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
+    const language = languageFrom(request.headers['accept-language']);
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
-    let message = 'Erro interno do servidor.';
+    let message = translate('Erro interno do servidor.', language);
     let errorCode: string = ErrorCode.INTERNAL_ERROR;
     let details: unknown = undefined;
 
@@ -51,7 +54,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       const exceptionResponse = exception.getResponse();
 
       if (typeof exceptionResponse === 'string') {
-        message = exceptionResponse;
+        message = translate(exceptionResponse, language);
       } else if (
         typeof exceptionResponse === 'object' &&
         exceptionResponse !== null
@@ -64,9 +67,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
         }
 
         if (Array.isArray(resp.message)) {
-          message = (resp.message as string[]).join('; ');
+          message = (resp.message as unknown[])
+            .map((m) => translate(String(m), language))
+            .join('; ');
         } else if (typeof resp.message === 'string') {
-          message = resp.message;
+          message = translate(resp.message, language);
         }
 
         // Suporta tanto `details` (ApiException) como `error` (legado)

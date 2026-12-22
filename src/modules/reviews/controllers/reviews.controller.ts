@@ -63,7 +63,7 @@ export class ReviewsController {
       'Só permitido após a booking estar COMPLETED ou CANCELLED.',
   })
   @ApiBody({ type: CreateReviewDto })
-  @ApiResponse({ status: 201, description: 'Avaliação submetida com sucesso.' })
+  @ApiResponse({ status: 201, description: 'Avaliação enviada.' })
   @ApiResponse({
     status: 400,
     description: 'Booking já avaliada ou status inválido.',

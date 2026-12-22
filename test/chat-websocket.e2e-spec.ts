@@ -298,9 +298,7 @@ describe('Chat WebSocket E2E', () => {
         const refused = waitForEvent<{ message: string }>(socket, 'exception');
         socket.emit('join_conversation', { conversationId });
 
-        expect((await refused).message).toBe(
-          'Não tens acesso a esta conversa.',
-        );
+        expect((await refused).message).toBe('Não tem acesso a esta conversa.');
       } finally {
         socket.close();
       }

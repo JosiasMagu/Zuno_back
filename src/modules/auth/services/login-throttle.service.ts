@@ -37,7 +37,7 @@ export class LoginThrottleService {
     const minutes = Math.ceil(remainingMs / MINUTE_MS);
     throw new ApiException(
       ErrorCode.TOO_MANY_REQUESTS,
-      `Demasiadas tentativas falhadas. Tenta novamente dentro de ${minutes} min.`,
+      `Demasiadas tentativas falhadas. Tente novamente dentro de ${minutes} min.`,
       HttpStatus.TOO_MANY_REQUESTS,
     );
   }

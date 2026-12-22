@@ -23,7 +23,7 @@ describe('assertNotPartyToPayment', () => {
     ['dono', { clientId: 'c', ownerId: ADMIN_ID }],
   ])('recusa quando o admin é o %s da reserva', (_role, payment) => {
     expect(() => assertNotPartyToPayment(ADMIN_ID, payment)).toThrow(
-      'Um admin não decide sobre o dinheiro de uma reserva em que é cliente ou dono. Pede a outro admin.',
+      'Um admin não decide sobre o dinheiro de uma reserva em que é cliente ou dono. Peça a outro admin.',
     );
   });
 });
@@ -31,7 +31,7 @@ describe('assertNotPartyToPayment', () => {
 describe('assertNotPayee', () => {
   it('recusa a quem recebe o pagamento, mesmo sendo admin', () => {
     expect(() => assertNotPayee(ADMIN_ID, { ownerId: ADMIN_ID })).toThrow(
-      'Quem recebe este pagamento não o pode liberar, mesmo sendo admin.',
+      'Quem recebe este pagamento não o pode libertar, mesmo sendo admin.',
     );
   });
 
@@ -109,7 +109,7 @@ describe('assertNotOwnPayout', () => {
   it('recusa um payout para o próprio admin', () => {
     expect(() =>
       assertNotOwnPayout(ADMIN_ID, { recipientId: ADMIN_ID }),
-    ).toThrow('Um admin não aprova nem executa um payout para si próprio.');
+    ).toThrow('Um admin não aprova nem regista um envio para si próprio.');
   });
 
   it('deixa um payout para outra conta', () => {

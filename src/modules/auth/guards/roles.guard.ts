@@ -38,15 +38,13 @@ export class RolesGuard implements CanActivate {
     }
 
     if (!user.role) {
-      throw new ForbiddenException('Role do utilizador não encontrada.');
+      throw new ForbiddenException('Perfil do utilizador não encontrado.');
     }
 
     const hasPermission = requiredRoles.includes(user.role);
 
     if (!hasPermission) {
-      throw new ForbiddenException(
-        'Não tens permissão para executar esta ação.',
-      );
+      throw new ForbiddenException('Não tem permissão para fazer isto.');
     }
 
     return true;

@@ -50,7 +50,7 @@ export class PayoutsController {
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 10 })
   @ApiQuery({ name: 'status', required: false, example: 'PENDING' })
-  @ApiResponse({ status: 200, description: 'Payouts obtidos com sucesso.' })
+  @ApiResponse({ status: 200, description: 'Envios obtidos com sucesso.' })
   findAll(
     @CurrentUser() user: { id: string },
     @Query() query: FindPayoutsQueryDto,
@@ -64,7 +64,7 @@ export class PayoutsController {
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 10 })
   @ApiQuery({ name: 'status', required: false, example: 'PENDING' })
-  @ApiResponse({ status: 200, description: 'Payouts obtidos com sucesso.' })
+  @ApiResponse({ status: 200, description: 'Envios obtidos com sucesso.' })
   findMine(
     @CurrentUser() user: { id: string },
     @Query() query: FindPayoutsQueryDto,
@@ -89,7 +89,7 @@ export class PayoutsController {
     description: 'Payout não pendente ou já aprovado.',
   })
   @ApiResponse({ status: 403, description: 'Controlo de dinheiro recusou.' })
-  @ApiResponse({ status: 404, description: 'Payout não encontrado.' })
+  @ApiResponse({ status: 404, description: 'Envio não encontrado.' })
   approve(@CurrentUser() user: { id: string }, @Param('id') id: string) {
     return this.dispatcher.approve(user.id, id);
   }
@@ -106,9 +106,9 @@ export class PayoutsController {
   })
   @ApiParam({ name: 'id', description: 'ID do payout' })
   @ApiBody({ type: ExecutePayoutDto })
-  @ApiResponse({ status: 200, description: 'Payout marcado como executado.' })
+  @ApiResponse({ status: 200, description: 'Envio registado como feito.' })
   @ApiResponse({ status: 400, description: 'Operação inválida.' })
-  @ApiResponse({ status: 404, description: 'Payout não encontrado.' })
+  @ApiResponse({ status: 404, description: 'Envio não encontrado.' })
   execute(
     @CurrentUser() user: { id: string },
     @Param('id') id: string,
@@ -124,7 +124,7 @@ export class PayoutsController {
   @ApiOperation({ summary: 'Marcar payout como falhado (ADMIN)' })
   @ApiParam({ name: 'id', description: 'ID do payout' })
   @ApiBody({ type: FailPayoutDto })
-  @ApiResponse({ status: 200, description: 'Payout marcado como falhado.' })
+  @ApiResponse({ status: 200, description: 'Envio marcado como falhado.' })
   fail(
     @CurrentUser() user: { id: string },
     @Param('id') id: string,
@@ -139,7 +139,7 @@ export class PayoutsController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Recolocar payout falhado na fila (ADMIN)' })
   @ApiParam({ name: 'id', description: 'ID do payout' })
-  @ApiResponse({ status: 200, description: 'Payout recolocado na fila.' })
+  @ApiResponse({ status: 200, description: 'O envio voltou para a fila.' })
   retry(@CurrentUser() user: { id: string }, @Param('id') id: string) {
     return this.dispatcher.retry(user.id, id);
   }

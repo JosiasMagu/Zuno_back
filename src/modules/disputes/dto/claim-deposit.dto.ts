@@ -45,7 +45,9 @@ export class ClaimDepositDto {
     example: 'A betoneira foi devolvida com o motor queimado.',
   })
   @IsString()
-  @MinLength(20, { message: 'A descrição deve ter pelo menos 20 caracteres.' })
+  @MinLength(20, {
+    message: 'A descrição tem de ter pelo menos 20 caracteres.',
+  })
   @MaxLength(2000)
   description!: string;
 

@@ -70,7 +70,7 @@ export class ServiceQuotesController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Rejeitar orçamento (cliente)' })
   @ApiParam({ name: 'id' })
-  @ApiResponse({ status: 200, description: 'Orçamento rejeitado.' })
+  @ApiResponse({ status: 200, description: 'Orçamento recusado.' })
   reject(@CurrentUser() user: { id: string }, @Param('id') id: string) {
     return this.quotesService.reject(user.id, id);
   }

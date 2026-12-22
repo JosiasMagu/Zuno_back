@@ -209,7 +209,7 @@ describe('EquipmentService', () => {
 
       const result = await service.create(OWNER_ID, validDto);
 
-      expect(result.message).toContain('Aguarda aprovação do administrador.');
+      expect(result.message).toContain('Aguarda a aprovação do administrador.');
       expect(result.data.id).toBe(EQUIPMENT_ID);
     });
 
@@ -231,7 +231,7 @@ describe('EquipmentService', () => {
       prisma.category.findFirst.mockResolvedValue(null);
 
       await expect(service.create(OWNER_ID, validDto)).rejects.toThrow(
-        new BadRequestException('Categoria não encontrada ou inativa.'),
+        new BadRequestException('Categoria não encontrada ou inactiva.'),
       );
       expect(prisma.equipment.create).not.toHaveBeenCalled();
     });
@@ -403,7 +403,7 @@ describe('EquipmentService', () => {
           service.findAll({ page: 1, limit: 10, availableFrom: '2030-06-01' }),
         ).rejects.toThrow(
           new BadRequestException(
-            'availableFrom e availableTo devem ser fornecidos juntos.',
+            'availableFrom e availableTo têm de ser enviados juntos.',
           ),
         );
       });
@@ -418,7 +418,7 @@ describe('EquipmentService', () => {
           }),
         ).rejects.toThrow(
           new BadRequestException(
-            'availableTo deve ser posterior a availableFrom.',
+            'availableTo tem de ser depois de availableFrom.',
           ),
         );
       });
@@ -433,7 +433,7 @@ describe('EquipmentService', () => {
           }),
         ).rejects.toThrow(
           new BadRequestException(
-            'availableTo deve ser posterior a availableFrom.',
+            'availableTo tem de ser depois de availableFrom.',
           ),
         );
       });
@@ -935,9 +935,7 @@ describe('EquipmentService', () => {
       );
 
       await expect(service.approve(STRANGER_ID, EQUIPMENT_ID)).rejects.toThrow(
-        new ForbiddenException(
-          'Não tens permissão para executar esta operação.',
-        ),
+        new ForbiddenException('Não tem permissão para fazer esta operação.'),
       );
       expect(prisma.equipment.findUnique).not.toHaveBeenCalled();
     });
@@ -1204,7 +1202,7 @@ describe('EquipmentService', () => {
         service.toggleAvailability(STRANGER_ID, EQUIPMENT_ID),
       ).rejects.toThrow(
         new ForbiddenException(
-          'Não tens permissão para alterar este equipamento.',
+          'Não tem permissão para alterar este equipamento.',
         ),
       );
     });
@@ -1246,7 +1244,7 @@ describe('EquipmentService', () => {
         service.toggleAvailability(OWNER_ID, EQUIPMENT_ID),
       ).rejects.toThrow(
         new BadRequestException(
-          'Apenas equipamentos activos podem ter a disponibilidade alterada.',
+          'Só equipamentos activos podem ter a disponibilidade alterada.',
         ),
       );
     });
@@ -1291,7 +1289,7 @@ describe('EquipmentService', () => {
       prisma.equipment.update.mockResolvedValue(makeEquipment());
 
       const result = await service.update(OWNER_ID, EQUIPMENT_ID, validDto);
-      expect(result.message).toBe('Equipamento atualizado com sucesso.');
+      expect(result.message).toBe('Equipamento actualizado com sucesso.');
     });
 
     it('ADMIN actualiza qualquer equipamento', async () => {
@@ -1305,7 +1303,7 @@ describe('EquipmentService', () => {
       prisma.equipment.update.mockResolvedValue(makeEquipment());
 
       const result = await service.update(ADMIN_ID, EQUIPMENT_ID, validDto);
-      expect(result.message).toBe('Equipamento atualizado com sucesso.');
+      expect(result.message).toBe('Equipamento actualizado com sucesso.');
     });
 
     it('terceiro recebe ForbiddenException', async () => {
@@ -1321,7 +1319,7 @@ describe('EquipmentService', () => {
         service.update(STRANGER_ID, EQUIPMENT_ID, validDto),
       ).rejects.toThrow(
         new ForbiddenException(
-          'Não tens permissão para editar este equipamento.',
+          'Não tem permissão para editar este equipamento.',
         ),
       );
     });
@@ -1362,7 +1360,7 @@ describe('EquipmentService', () => {
           categoryId: 'categoria-inexistente',
         }),
       ).rejects.toThrow(
-        new BadRequestException('Categoria não encontrada ou inativa.'),
+        new BadRequestException('Categoria não encontrada ou inactiva.'),
       );
       expect(prisma.equipment.update).not.toHaveBeenCalled();
     });
@@ -1487,7 +1485,7 @@ describe('EquipmentService', () => {
 
       await expect(service.remove(STRANGER_ID, EQUIPMENT_ID)).rejects.toThrow(
         new ForbiddenException(
-          'Não tens permissão para remover este equipamento.',
+          'Não tem permissão para remover este equipamento.',
         ),
       );
     });
@@ -1623,7 +1621,7 @@ describe('EquipmentService', () => {
       });
 
       expect(updateData().status).toBeUndefined();
-      expect(result.message).toBe('Equipamento atualizado com sucesso.');
+      expect(result.message).toBe('Equipamento actualizado com sucesso.');
       expect(audit.record).not.toHaveBeenCalled();
       expect(prisma.category.findFirst).not.toHaveBeenCalled();
     });
@@ -1858,7 +1856,7 @@ describe('EquipmentService', () => {
         expect.objectContaining({
           to: 'ExponentPushToken[dono]',
           title: 'Anúncio rejeitado',
-          body: '"Betoneira 300L" não foi aprovado. Motivo: Fotos insuficientes. Corrige o anúncio e guarda para pedir nova revisão.',
+          body: '"Betoneira 300L" não foi aprovado. Motivo: Fotos insuficientes. Corrija o anúncio e guarde para pedir nova revisão.',
         }),
       );
     });
@@ -2012,7 +2010,7 @@ describe('EquipmentService', () => {
         }),
       ).rejects.toThrow(
         new BadRequestException(
-          'Esta categoria é de serviços. Escolhe uma categoria de equipamentos.',
+          'Esta categoria é de serviços. Escolha uma categoria de equipamentos.',
         ),
       );
       expect(prisma.user.update).not.toHaveBeenCalled();
@@ -2053,7 +2051,7 @@ describe('EquipmentService', () => {
 
       await expect(service.remove(OWNER_ID, EQUIPMENT_ID)).rejects.toThrow(
         new BadRequestException(
-          'Este equipamento tem reservas em curso. Pausa o anúncio para não receber mais e remove-o quando elas terminarem.',
+          'Este equipamento tem reservas em curso. Pause o anúncio para não receber mais e remova-o quando elas terminarem.',
         ),
       );
       expect(prisma.equipment.update).not.toHaveBeenCalled();

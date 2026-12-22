@@ -168,7 +168,7 @@ describe('ReviewsService', () => {
 
       const result = await service.create(CLIENT_ID, clientDto);
 
-      expect(result.message).toBe('Avaliação submetida com sucesso.');
+      expect(result.message).toBe('Avaliação enviada.');
       expect(result.data.id).toBe(REVIEW_ID);
     });
 
@@ -216,7 +216,7 @@ describe('ReviewsService', () => {
       );
 
       const result = await service.create(OWNER_ID, ownerDto);
-      expect(result.message).toBe('Avaliação submetida com sucesso.');
+      expect(result.message).toBe('Avaliação enviada.');
     });
 
     it('lança NotFoundException se booking não existe', async () => {
@@ -314,7 +314,7 @@ describe('ReviewsService', () => {
 
         const result = await service.create(CLIENT_ID, clientDto);
 
-        expect(result.message).toBe('Avaliação submetida com sucesso.');
+        expect(result.message).toBe('Avaliação enviada.');
       });
 
       it('recusa quando o valor voltou todo ao cliente, que é o caso de reservar, pagar e cancelar', async () => {
@@ -337,7 +337,7 @@ describe('ReviewsService', () => {
 
         const result = await service.create(CLIENT_ID, clientDto);
 
-        expect(result.message).toBe('Avaliação submetida com sucesso.');
+        expect(result.message).toBe('Avaliação enviada.');
         expect(prisma.providerStrike.findFirst).toHaveBeenCalledWith({
           where: { bookingId: BOOKING_ID },
           select: { id: true },
@@ -376,7 +376,7 @@ describe('ReviewsService', () => {
       prisma.booking.findUnique.mockResolvedValue(makeBooking());
 
       await expect(service.create(STRANGER_ID, clientDto)).rejects.toThrow(
-        new ForbiddenException('Não tens permissão para avaliar esta reserva.'),
+        new ForbiddenException('Não tem permissão para avaliar esta reserva.'),
       );
     });
 
@@ -407,9 +407,7 @@ describe('ReviewsService', () => {
       prisma.review.findFirst.mockResolvedValue(makeReview()); // já existe
 
       await expect(service.create(CLIENT_ID, clientDto)).rejects.toThrow(
-        new BadRequestException(
-          'Já submeteste uma avaliação para esta reserva.',
-        ),
+        new BadRequestException('Já enviou uma avaliação para esta reserva.'),
       );
     });
 
@@ -730,7 +728,7 @@ describe('ReviewsService', () => {
         page: 1,
         limit: 10,
       });
-      expect(result.message).toBe('As tuas avaliações obtidas com sucesso.');
+      expect(result.message).toBe('As suas avaliações obtidas com sucesso.');
     });
 
     it('devolve meta de paginação correcta', async () => {
@@ -770,7 +768,7 @@ describe('ReviewsService', () => {
       const result = await service.canReview(STRANGER_ID, BOOKING_ID);
 
       expect(result.data.canReview).toBe(false);
-      expect(result.data.reason).toBe('Não és participante desta reserva.');
+      expect(result.data.reason).toBe('Não participa nesta reserva.');
     });
 
     it('devolve canReview=false se booking não está num status avaliável (PENDING)', async () => {
@@ -802,7 +800,7 @@ describe('ReviewsService', () => {
       const result = await service.canReview(CLIENT_ID, BOOKING_ID);
 
       expect(result.data.canReview).toBe(false);
-      expect(result.data.reason).toBe('Já avaliaste esta reserva.');
+      expect(result.data.reason).toBe('Já avaliou esta reserva.');
     });
 
     it('CLIENT pode avaliar — devolve canReview=true e role=CLIENT', async () => {
@@ -994,9 +992,7 @@ describe('ReviewsService', () => {
       );
 
       await expect(service.create(CLIENT_ID, clientDto)).rejects.toThrow(
-        new BadRequestException(
-          'Já submeteste uma avaliação para esta reserva.',
-        ),
+        new BadRequestException('Já enviou uma avaliação para esta reserva.'),
       );
     });
 

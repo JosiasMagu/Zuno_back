@@ -321,7 +321,7 @@ describe('CollectionsService', () => {
 
       expect(error).toBeInstanceOf(BadRequestException);
       expect(error.message).toBe(
-        'Apenas pagamentos pendentes podem ser marcados como retidos.',
+        'Só pagamentos pendentes podem ser marcados como retidos.',
       );
       expectNothingMoved();
     });
@@ -334,7 +334,7 @@ describe('CollectionsService', () => {
       const error = await confirmError();
 
       expect(error.message).toBe(
-        'Não é possível reter pagamento com disputa associada.',
+        'Não é possível reter um pagamento com disputa.',
       );
       expectNothingMoved();
     });

@@ -103,7 +103,7 @@ export class VerificationsService {
     }
 
     return {
-      message: 'Documentos submetidos. Aguarda revisão (até 48h).',
+      message: 'Documentos enviados. Aguarde a revisão (até 48h).',
       data: VerificationPresenter.toOwnSummary(v),
     };
   }
@@ -115,7 +115,7 @@ export class VerificationsService {
 
     if (!v) {
       return {
-        message: 'Sem submissão de KYC ainda.',
+        message: 'Ainda sem documentos de verificação enviados.',
         data: null,
       };
     }
@@ -179,7 +179,7 @@ export class VerificationsService {
     });
 
     return {
-      message: 'Verificação aprovada. Utilizador agora é VERIFIED.',
+      message: 'Verificação aprovada. O utilizador fica verificado.',
       data: VerificationPresenter.toAdminItem(updated),
     };
   }
@@ -223,7 +223,7 @@ export class VerificationsService {
     });
 
     return {
-      message: 'Verificação rejeitada. Utilizador pode resubmeter.',
+      message: 'Verificação rejeitada. O utilizador pode enviar de novo.',
       data: VerificationPresenter.toAdminItem(updated),
     };
   }
@@ -288,13 +288,11 @@ export class VerificationsService {
 
     if (existing?.status === VerificationStatus.VERIFIED) {
       throw new BadRequestException(
-        'A tua conta já está verificada. Não é necessário resubmeter.',
+        'A sua conta já está verificada. Não precisa de enviar de novo.',
       );
     }
     if (existing?.status === VerificationStatus.PENDING) {
-      throw new BadRequestException(
-        'Já tens uma submissão pendente em revisão.',
-      );
+      throw new BadRequestException('Já tem um envio pendente em revisão.');
     }
 
     return existing;
@@ -313,7 +311,7 @@ export class VerificationsService {
 
     if (ids.some((id) => !isOwnIdentityDocument(id, userId))) {
       throw new BadRequestException(
-        'Carrega primeiro cada foto em /users/me/verification/documents e envia os identificadores que recebeste.',
+        'Carregue primeiro cada foto em /users/me/verification/documents e envie os identificadores que recebeu.',
       );
     }
     if (new Set(ids).size !== ids.length) {

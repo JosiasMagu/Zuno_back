@@ -120,7 +120,7 @@ export class AuthService {
 
     return {
       message:
-        'Se a conta existir, foi enviado um código para redefinir a password.',
+        'Se a conta existir, foi enviado um código para redefinir a palavra-passe.',
     };
   }
 
@@ -181,8 +181,7 @@ export class AuthService {
     this.warnPreviousDevice(user.pushToken);
 
     return {
-      message:
-        'Password redefinida com sucesso. As sessões activas foram revogadas.',
+      message: 'Palavra-passe redefinida. As sessões activas foram terminadas.',
     };
   }
 
@@ -260,7 +259,7 @@ export class AuthService {
 
     await this.audit.passwordChanged(userId, sessionId);
 
-    return { message: 'Password alterada com sucesso.' };
+    return { message: 'Palavra-passe alterada.' };
   }
 
   async register(dto: RegisterDto, origin: SessionOrigin = {}) {
@@ -358,7 +357,7 @@ export class AuthService {
     await this.audit.loginSucceeded(user.id, sessionId, origin);
 
     return {
-      message: 'Login realizado com sucesso.',
+      message: 'Sessão iniciada.',
       user: this.toSafeUser(user),
       ...tokens,
     };
@@ -368,7 +367,7 @@ export class AuthService {
     const session = await this.sessions.rotate(refreshToken);
 
     return {
-      message: 'Token renovado com sucesso.',
+      message: 'Sessão renovada.',
       accessToken: await this.signAccessToken(
         session.userId,
         session.sessionId,
@@ -381,7 +380,7 @@ export class AuthService {
     await this.sessions.revokeByToken(refreshToken);
 
     return {
-      message: 'Logout realizado com sucesso.',
+      message: 'Sessão terminada.',
     };
   }
 
@@ -412,7 +411,7 @@ export class AuthService {
   private async findLoginAccount(dto: LoginDto) {
     if ((dto.phone === undefined) === (dto.username === undefined)) {
       throw new BadRequestException(
-        'Indica o telemóvel ou o nome de utilizador, só um dos dois.',
+        'Indique o telemóvel ou o nome de utilizador, só um dos dois.',
       );
     }
 
@@ -435,7 +434,7 @@ export class AuthService {
   private assertNotPhoneNumber(password: string, phone: string) {
     if (normalizeMzPhone(password) === phone) {
       throw new BadRequestException(
-        'A password não pode ser o teu número de telefone.',
+        'A palavra-passe não pode ser o seu número de telefone.',
       );
     }
   }

@@ -173,7 +173,7 @@ describe('ChatService', () => {
         service.startConversation(OWNER_ID, validDto),
       ).rejects.toThrow(
         new BadRequestException(
-          'Não podes iniciar uma conversa sobre o teu próprio equipamento.',
+          'Não pode iniciar uma conversa sobre o seu próprio equipamento.',
         ),
       );
     });
@@ -289,7 +289,7 @@ describe('ChatService', () => {
       await expect(
         service.findConversation(STRANGER_ID, CONVERSATION_ID, query),
       ).rejects.toThrow(
-        new ForbiddenException('Não tens acesso a esta conversa.'),
+        new ForbiddenException('Não tem acesso a esta conversa.'),
       );
     });
 
@@ -380,7 +380,7 @@ describe('ChatService', () => {
         service.sendMessageToConversation(CLIENT_ID, CONVERSATION_ID, '   '),
       ).rejects.toThrow(
         new BadRequestException(
-          'Mensagem inválida. Deve ter entre 1 e 1000 caracteres.',
+          'Mensagem inválida. Tem de ter entre 1 e 1000 caracteres.',
         ),
       );
     });
@@ -411,7 +411,7 @@ describe('ChatService', () => {
       await expect(
         service.sendMessageToConversation(STRANGER_ID, CONVERSATION_ID, 'ola'),
       ).rejects.toThrow(
-        new ForbiddenException('Não tens acesso a esta conversa.'),
+        new ForbiddenException('Não tem acesso a esta conversa.'),
       );
     });
 
@@ -653,7 +653,7 @@ describe('ChatService', () => {
         }),
       ).rejects.toThrow(
         new ForbiddenException(
-          'Só podes escrever a um cliente que tenha uma reserva, um pedido ou uma estadia neste anúncio.',
+          'Só pode escrever a um cliente que tenha uma reserva, um pedido ou uma estadia neste anúncio.',
         ),
       );
       expect(prisma.conversation.create).not.toHaveBeenCalled();

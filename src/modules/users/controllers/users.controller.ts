@@ -84,7 +84,7 @@ export class UsersController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Atualizar perfil do utilizador autenticado' })
   @ApiBody({ type: UpdateUserDto })
-  @ApiResponse({ status: 200, description: 'Perfil atualizado com sucesso.' })
+  @ApiResponse({ status: 200, description: 'Perfil actualizado com sucesso.' })
   @ApiResponse({ status: 400, description: 'Dados inválidos.' })
   @ApiResponse({ status: 401, description: 'Não autenticado.' })
   updateMe(@CurrentUser() user: { id: string }, @Body() dto: UpdateUserDto) {
@@ -174,7 +174,7 @@ export class UsersController {
   })
   @ApiBody({ type: DeleteAccountDto })
   @ApiResponse({ status: 200, description: 'Conta eliminada.' })
-  @ApiResponse({ status: 400, description: 'Password actual incorrecta.' })
+  @ApiResponse({ status: 400, description: 'Palavra-passe actual incorrecta.' })
   @ApiResponse({ status: 403, description: 'Conta de administrador.' })
   @ApiResponse({
     status: 409,

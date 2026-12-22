@@ -251,7 +251,7 @@ export class VerificationService {
 
     throw new ApiException(
       ErrorCode.TOO_MANY_REQUESTS,
-      `Demasiados códigos errados. Tenta novamente dentro de ${minutes} min.`,
+      `Demasiados códigos errados. Tente novamente dentro de ${minutes} min.`,
       HttpStatus.TOO_MANY_REQUESTS,
     );
   }

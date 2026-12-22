@@ -27,7 +27,7 @@ export class LedgerService {
 
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new BadRequestException(
-        'Movimento contabilístico inválido: o valor deve ser positivo.',
+        'Movimento contabilístico inválido: o valor tem de ser positivo.',
       );
     }
 

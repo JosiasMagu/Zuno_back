@@ -109,7 +109,7 @@ export class CategoriesController {
   @ApiBody({ type: UpdateCategoryDto })
   @ApiResponse({
     status: 200,
-    description: 'Categoria atualizada com sucesso.',
+    description: 'Categoria actualizada com sucesso.',
   })
   @ApiResponse({ status: 400, description: 'Dados inválidos.' })
   @ApiResponse({ status: 403, description: 'Sem permissão.' })

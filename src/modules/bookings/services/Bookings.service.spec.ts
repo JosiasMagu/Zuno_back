@@ -408,9 +408,7 @@ describe('BookingsService', () => {
       );
 
       await expect(service.create(CLIENT_ID, validDto)).rejects.toThrow(
-        new BadRequestException(
-          'Não podes reservar o teu próprio equipamento.',
-        ),
+        new BadRequestException('Não pode reservar o seu próprio equipamento.'),
       );
     });
 
@@ -442,7 +440,7 @@ describe('BookingsService', () => {
         }),
       ).rejects.toThrow(
         new BadRequestException(
-          'A data final deve ser maior que a data inicial.',
+          'A data final tem de ser depois da data inicial.',
         ),
       );
     });
@@ -458,7 +456,7 @@ describe('BookingsService', () => {
         }),
       ).rejects.toThrow(
         new BadRequestException(
-          'A data final deve ser maior que a data inicial.',
+          'A data final tem de ser depois da data inicial.',
         ),
       );
     });
@@ -875,7 +873,7 @@ describe('BookingsService', () => {
       );
 
       await expect(service.findOne(CLIENT_ID, BOOKING_ID)).rejects.toThrow(
-        new ForbiddenException('Não tens permissão para ver esta reserva.'),
+        new ForbiddenException('Não tem permissão para ver esta reserva.'),
       );
     });
   });
@@ -961,7 +959,7 @@ describe('BookingsService', () => {
 
       await expect(service.confirm(CLIENT_ID, BOOKING_ID)).rejects.toThrow(
         new ForbiddenException(
-          'Não tens permissão para confirmar esta reserva.',
+          'Não tem permissão para confirmar esta reserva.',
         ),
       );
     });
@@ -975,9 +973,7 @@ describe('BookingsService', () => {
       );
 
       await expect(service.confirm(OWNER_ID, BOOKING_ID)).rejects.toThrow(
-        new BadRequestException(
-          'Apenas reservas pendentes podem ser confirmadas.',
-        ),
+        new BadRequestException('Só reservas pendentes podem ser confirmadas.'),
       );
     });
 
@@ -1008,9 +1004,7 @@ describe('BookingsService', () => {
       setupConfirmTx({ freshBooking: { status: BookingStatus.CANCELLED } });
 
       await expect(service.confirm(OWNER_ID, BOOKING_ID)).rejects.toThrow(
-        new BadRequestException(
-          'Apenas reservas pendentes podem ser confirmadas.',
-        ),
+        new BadRequestException('Só reservas pendentes podem ser confirmadas.'),
       );
       expect(prisma.booking.update).not.toHaveBeenCalled();
     });
@@ -1149,7 +1143,7 @@ describe('BookingsService', () => {
           status: 409,
           errorCode: ErrorCode.CONFLICT,
           message:
-            'Outra confirmação está em curso para este equipamento. Tenta novamente.',
+            'Outra confirmação está em curso para este equipamento. Tente novamente.',
         },
       );
     });
@@ -1239,9 +1233,7 @@ describe('BookingsService', () => {
       );
 
       await expect(service.cancel(CLIENT_ID, BOOKING_ID, {})).rejects.toThrow(
-        new ForbiddenException(
-          'Não tens permissão para cancelar esta reserva.',
-        ),
+        new ForbiddenException('Não tem permissão para cancelar esta reserva.'),
       );
     });
 
@@ -1255,7 +1247,7 @@ describe('BookingsService', () => {
 
       await expect(service.cancel(CLIENT_ID, BOOKING_ID, {})).rejects.toThrow(
         new BadRequestException(
-          'Apenas reservas pendentes ou confirmadas podem ser canceladas.',
+          'Só reservas pendentes ou confirmadas podem ser canceladas.',
         ),
       );
     });
@@ -1284,7 +1276,7 @@ describe('BookingsService', () => {
 
       await expect(service.cancel(CLIENT_ID, BOOKING_ID, {})).rejects.toThrow(
         new BadRequestException(
-          'Apenas reservas pendentes ou confirmadas podem ser canceladas.',
+          'Só reservas pendentes ou confirmadas podem ser canceladas.',
         ),
       );
       expect(prisma.booking.update).not.toHaveBeenCalled();
@@ -1818,9 +1810,7 @@ describe('BookingsService', () => {
       );
 
       await expect(service.complete(CLIENT_ID, BOOKING_ID)).rejects.toThrow(
-        new ForbiddenException(
-          'Não tens permissão para concluir esta reserva.',
-        ),
+        new ForbiddenException('Não tem permissão para concluir esta reserva.'),
       );
     });
 
@@ -1834,7 +1824,7 @@ describe('BookingsService', () => {
 
       await expect(service.complete(OWNER_ID, BOOKING_ID)).rejects.toThrow(
         new BadRequestException(
-          'Apenas reservas ativas (entrega confirmada) podem ser concluídas.',
+          'Só reservas activas (entrega confirmada) podem ser concluídas.',
         ),
       );
     });
@@ -1850,7 +1840,7 @@ describe('BookingsService', () => {
 
       await expect(service.complete(OWNER_ID, BOOKING_ID)).rejects.toThrow(
         new BadRequestException(
-          'Apenas reservas ativas (entrega confirmada) podem ser concluídas.',
+          'Só reservas activas (entrega confirmada) podem ser concluídas.',
         ),
       );
       expect(prisma.booking.update).not.toHaveBeenCalled();
@@ -2229,7 +2219,7 @@ describe('BookingsService', () => {
         expect(push.send).toHaveBeenCalledWith(
           expect.objectContaining({
             title: 'Reserva expirada',
-            body: expect.stringContaining('contacta o suporte'),
+            body: expect.stringContaining('contacte o suporte'),
           }),
         );
       });
