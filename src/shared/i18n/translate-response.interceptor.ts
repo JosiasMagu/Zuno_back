@@ -7,6 +7,7 @@ import {
 import type { Request } from 'express';
 import { map, Observable } from 'rxjs';
 
+import { STORED_NAMES } from './stored-names.decorator';
 import { languageFrom, translateBody } from './translate';
 
 /**
@@ -23,8 +24,12 @@ export class TranslateResponseInterceptor implements NestInterceptor {
     const request = context.switchToHttp().getRequest<Request>();
     const language = languageFrom(request.headers['accept-language']);
     if (language === 'pt') return next.handle();
+    const storedNames =
+      Reflect.getMetadata(STORED_NAMES, context.getHandler()) === true;
     return next
       .handle()
-      .pipe(map((body: unknown) => translateBody(body, language)));
+      .pipe(
+        map((body: unknown) => translateBody(body, language, { storedNames })),
+      );
   }
 }

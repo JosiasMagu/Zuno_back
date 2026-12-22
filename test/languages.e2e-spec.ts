@@ -125,6 +125,43 @@ describe('Languages E2E', () => {
     });
   });
 
+  it('lets an admin set and clear the English name, seeing names as stored', async () => {
+    const id = actors.seed.categories.construcao.id;
+    const admin = (method: 'get' | 'patch', url: string) =>
+      request(actors.httpServer)
+        [method](`/api/v1${url}`)
+        .set(authHeader(actors.admin.accessToken))
+        .set('Accept-Language', 'en');
+    const stored = await prisma().category.findUniqueOrThrow({ where: { id } });
+
+    const set = await admin('patch', `/categories/${id}`).send({
+      nameEn: '  Building  ',
+    });
+    expect(set.status).toBe(200);
+    expect(set.body.data).toMatchObject({
+      name: stored.name,
+      nameEn: 'Building',
+    });
+
+    const all = await admin('get', '/categories/admin/all');
+    expect(
+      (all.body.data as { id: string }[]).find((c) => c.id === id),
+    ).toMatchObject({ name: stored.name, nameEn: 'Building' });
+
+    const cleared = await admin('patch', `/categories/${id}`).send({
+      nameEn: null,
+    });
+    expect(cleared.body.data).toMatchObject({
+      name: stored.name,
+      nameEn: null,
+    });
+
+    const tooShort = await admin('patch', `/categories/${id}`).send({
+      nameEn: 'B',
+    });
+    expect(tooShort.status).toBe(400);
+  });
+
   it('remembers the app language on the account, for notifications', async () => {
     const { userId, accessToken } = actors.client;
     const me = (language?: string) => {

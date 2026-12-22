@@ -197,6 +197,17 @@ describe('translateBody', () => {
     expect(translateBody(body, 'pt')).toBe(body);
   });
 
+  it('keeps stored names for the screens that edit them', () => {
+    const body = {
+      message: 'Sessão iniciada.',
+      data: [{ id: 'c1', name: 'Canalização', nameEn: 'Plumbing' }],
+    };
+    expect(translateBody(body, 'en', { storedNames: true })).toEqual({
+      message: 'Signed in.',
+      data: [{ id: 'c1', name: 'Canalização', nameEn: 'Plumbing' }],
+    });
+  });
+
   it('passes through what is not a plain object', () => {
     const when = new Date('2026-12-22T10:00:00Z');
     const body = { data: { when } };

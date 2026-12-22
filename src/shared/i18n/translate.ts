@@ -173,12 +173,21 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
-function translateNested(value: unknown, depth: number): unknown {
+type BodyOptions = {
+  /** Keep `name` as stored even when there is a `nameEn` (screens that edit names). */
+  storedNames?: boolean;
+};
+
+function translateNested(
+  value: unknown,
+  depth: number,
+  options: BodyOptions,
+): unknown {
   if (depth > MAX_DEPTH) return value;
   if (Array.isArray(value)) {
     let changed = false;
     const out = value.map((item) => {
-      const next = translateNested(item, depth + 1);
+      const next = translateNested(item, depth + 1, options);
       if (next !== item) changed = true;
       return next;
     });
@@ -190,6 +199,7 @@ function translateNested(value: unknown, depth: number): unknown {
   // Something people named in both languages (a category): its English
   // name replaces the Portuguese one.
   if (
+    !options.storedNames &&
     typeof value.name === 'string' &&
     typeof value.nameEn === 'string' &&
     value.nameEn.trim()
@@ -201,7 +211,7 @@ function translateNested(value: unknown, depth: number): unknown {
     if (typeof item === 'string' && NESTED_TEXT_KEYS.has(key)) {
       next = EN[item] ?? translatePattern(item, nestedMatch) ?? item;
     } else if (typeof item === 'object' && item !== null) {
-      next = translateNested(item, depth + 1);
+      next = translateNested(item, depth + 1, options);
     }
     if (next !== item) {
       out ??= { ...value };
@@ -217,9 +227,13 @@ function translateNested(value: unknown, depth: number): unknown {
  * a translation are copied. Anything that isn't a plain object (a file, a
  * Date, a Decimal) passes through as it is.
  */
-export function translateBody<T>(body: T, language: Language): T {
+export function translateBody<T>(
+  body: T,
+  language: Language,
+  options: BodyOptions = {},
+): T {
   if (language === 'pt' || !isPlainObject(body)) return body;
-  const nested = translateNested(body, 0) as Record<string, unknown>;
+  const nested = translateNested(body, 0, options) as Record<string, unknown>;
   if (typeof nested.message !== 'string') return nested as T;
   const message = translate(nested.message, language);
   if (message === nested.message) return nested as T;
