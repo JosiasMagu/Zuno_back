@@ -130,6 +130,28 @@ describe('Payment declaration E2E', () => {
       expect(await readInflows(paymentId)).toEqual([]);
     });
 
+    it("shows in the client's own booking list, so the app stops asking them to pay", async () => {
+      const { bookingId, paymentId } = await createUnpaidBooking();
+      const listed = async () => {
+        const response = await request(actors.httpServer)
+          .get('/api/v1/bookings/me')
+          .set(authHeader(actors.client.accessToken));
+        expect(response.status).toBe(200);
+        return response.body.data.find(
+          (item: { id: string }) => item.id === bookingId,
+        );
+      };
+
+      expect((await listed()).paymentDeclaredAt).toBeNull();
+
+      await declare(paymentId).expect(200);
+
+      const { declaredAt } = await readPayment(paymentId);
+      expect((await listed()).paymentDeclaredAt).toBe(
+        declaredAt!.toISOString(),
+      );
+    });
+
     it('goes to the audit log under the client', async () => {
       const { paymentId } = await createUnpaidBooking();
 

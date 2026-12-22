@@ -16,6 +16,7 @@ import { ApiException } from '../../../common/exceptions/api.exception';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { PrismaService } from '../../../shared/db/prisma.service';
 import { PaymentDeclarationsService } from './payment-declarations.service';
+import { PaymentNotifier } from './payment-notifier.service';
 
 const CLIENT_ID = 'client-uuid-001';
 const OWNER_ID = 'owner-uuid-001';
@@ -101,6 +102,8 @@ const makeDeclared = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const notifierMock = { declared: jest.fn() };
+
 describe('PaymentDeclarationsService', () => {
   let service: PaymentDeclarationsService;
 
@@ -121,6 +124,7 @@ describe('PaymentDeclarationsService', () => {
         PaymentDeclarationsService,
         { provide: PrismaService, useValue: prismaMock },
         { provide: AuditService, useValue: auditMock },
+        { provide: PaymentNotifier, useValue: notifierMock },
       ],
     }).compile();
 
@@ -216,6 +220,12 @@ describe('PaymentDeclarationsService', () => {
       });
     });
 
+    it('tells the admins there is a payment to find on the statement', async () => {
+      await service.declare(CLIENT_ID, PAYMENT_ID, DECLARATION);
+
+      expect(notifierMock.declared).toHaveBeenCalledWith(PAYMENT_ID);
+    });
+
     it('answers 404 for a payment that does not exist', async () => {
       prismaMock.payment.findUnique.mockResolvedValue(null);
 
@@ -223,6 +233,7 @@ describe('PaymentDeclarationsService', () => {
         service.declare(CLIENT_ID, PAYMENT_ID, DECLARATION),
       ).rejects.toThrow(NotFoundException);
       expect(prismaMock.$transaction).not.toHaveBeenCalled();
+      expect(notifierMock.declared).not.toHaveBeenCalled();
     });
 
     it('refuses anyone but the person who made the booking', async () => {

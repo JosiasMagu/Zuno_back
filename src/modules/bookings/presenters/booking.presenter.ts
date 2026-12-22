@@ -26,6 +26,8 @@ type BookingBaseEntity = {
 };
 
 type BookingListEntity = BookingBaseEntity & {
+  /** Only in the client's own list: whether they already sent the M-Pesa code. */
+  payment?: { declaredAt: Date | null } | null;
   equipment: {
     id: string;
     title: string;
@@ -73,6 +75,8 @@ type BookingDetailsEntity = BookingBaseEntity & {
     receiptNumber: string;
     heldAt: Date | null;
     releasedAt: Date | null;
+    /** When the client said they paid by M-Pesa, before Zuno confirmed it. */
+    declaredAt?: Date | null;
   } | null;
 };
 
@@ -127,6 +131,7 @@ export class BookingPresenter {
         : undefined,
       owner: ownerPayload,
       ownerId: booking.ownerId,
+      paymentDeclaredAt: booking.payment?.declaredAt ?? null,
     };
   }
 
@@ -184,6 +189,7 @@ export class BookingPresenter {
             receiptNumber: booking.payment.receiptNumber,
             heldAt: booking.payment.heldAt,
             releasedAt: booking.payment.releasedAt,
+            declaredAt: booking.payment.declaredAt ?? null,
           }
         : null,
     };

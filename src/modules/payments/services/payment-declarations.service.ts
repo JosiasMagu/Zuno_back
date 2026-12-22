@@ -23,6 +23,7 @@ import {
 } from '../../../shared/db/serializable-transaction';
 import { DeclarePaymentDto } from '../dto/declare-payment.dto';
 import { PaymentPresenter } from '../presenters/payment.presenter';
+import { PaymentNotifier } from './payment-notifier.service';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -75,6 +76,7 @@ export class PaymentDeclarationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly notifier: PaymentNotifier,
   ) {}
 
   async declare(userId: string, paymentId: string, dto: DeclarePaymentDto) {
@@ -113,6 +115,8 @@ export class PaymentDeclarationsService {
         payerMsisdn: dto.payerMsisdn,
       },
     });
+
+    void this.notifier.declared(paymentId);
 
     return {
       message:

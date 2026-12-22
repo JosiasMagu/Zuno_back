@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PayoutKind } from '@prisma/client';
+import { PayoutKind, UserRole } from '@prisma/client';
 
 import { PrismaService } from '../../../shared/db/prisma.service';
 import { PushService } from '../../../shared/push/push.service';
@@ -192,6 +192,44 @@ export class PaymentNotifier {
         data,
       },
     ]);
+  }
+
+  /**
+   * O cliente diz que enviou o dinheiro para o M-Pesa da Zuno. Os admins
+   * ficam a saber que há um pagamento para procurar no extracto. Sai também
+   * quando o cliente corrige o código.
+   */
+  async declared(paymentId: string): Promise<void> {
+    try {
+      const [payment, admins] = await Promise.all([
+        this.prisma.payment.findUnique({
+          where: { id: paymentId },
+          select: { totalCharged: true, declaredReference: true },
+        }),
+        this.prisma.user.findMany({
+          where: {
+            role: UserRole.ADMIN,
+            isActive: true,
+            pushToken: { not: null },
+          },
+          select: { pushToken: true },
+        }),
+      ]);
+      if (!payment) return;
+
+      await this.sendAll(
+        admins.map(({ pushToken }) => ({
+          pushToken,
+          title: '💰 Pagamento por confirmar',
+          body: `Um cliente diz que enviou ${mzn(payment.totalCharged)} para o M-Pesa da Zuno (código ${payment.declaredReference ?? '—'}). Confirme no extracto.`,
+          data: { type: 'payment-declared', paymentId },
+        })),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Aviso do pagamento declarado ${paymentId} falhou: ${describeError(error)}`,
+      );
+    }
   }
 
   /** O dinheiro saiu para o M-Pesa do destinatário. */
